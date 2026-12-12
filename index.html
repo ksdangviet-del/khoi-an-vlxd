@@ -107,6 +107,7 @@
     .container { max-width: 1600px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
     table th, .badge, .btn, td.text-right, td.text-center, table td:first-child { white-space: nowrap; }
     .btn { padding: 8px 14px; }
+    div[style*="border-radius:10px"] > .btn-sm { padding: 8px 16px; font-size: 13.5px; font-weight: 600; }
 
     /* Cards & Grids */
     .stats-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
@@ -252,7 +253,7 @@
       <div class="sidebar-header">
         <div class="brand-icon">KA</div>
         <div>
-          <div class="brand-title">KHỞI AN VLXD <span style="color:#ffffff;background:#dc2626;padding:1px 6px;border-radius:99px;font-size:10px;font-weight:700;margin-left:4px;">v4.1</span></div>
+          <div class="brand-title">KHỞI AN VLXD <span style="color:#ffffff;background:#dc2626;padding:1px 6px;border-radius:99px;font-size:10px;font-weight:700;margin-left:4px;">v4.4</span></div>
           <div class="brand-sub" id="user-role-label">Quản lý Đa cơ sở</div>
         </div>
       </div>
@@ -274,6 +275,7 @@
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <div class="branch-switcher" id="branch-switcher"></div>
+          <button class="btn btn-primary btn-sm" onclick="state.posSubTab='pos';switchTab('pos');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>+ Tạo đơn (POS)</button>
           <button class="btn btn-outline btn-sm" id="notif-btn" onclick="enableBrowserNotifications()" title="Bật âm báo & thông báo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Bật thông báo</button>
           <button class="btn btn-outline btn-sm" onclick="logout()" style="display:inline-flex;align-items:center;gap:4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Đăng xuất</button>
         </div>
@@ -1612,21 +1614,82 @@
     function renderStock(el) {
       const showHQ = state.branch === 'all' || state.branch === 'hq';
       const showCN = state.branch === 'all' || state.branch === 'cn';
+      const q = (state.stockSearch || '').toLowerCase().trim();
+      const catF = state.stockCatFilter || 'all';
+      const stF = state.stockStatusFilter || 'all';
+      const cats = Array.from(new Set(state.data.products.map(p => p.category || 'Khác'))).sort();
+
+      const filtered = state.data.products.filter(p => {
+        const tot = (showHQ ? (p.stockHQ || 0) : 0) + (showCN ? (p.stockCN || 0) : 0);
+        if (catF !== 'all' && (p.category || 'Khác') !== catF) return false;
+        if (stF === 'in' && tot <= 0) return false;
+        if (stF === 'out' && tot > 0) return false;
+        if (q) {
+          const hay = `${p.code} ${p.name} ${p.category || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const totalValue = filtered.reduce((s, p) => {
+        const tot = (showHQ ? (p.stockHQ || 0) : 0) + (showCN ? (p.stockCN || 0) : 0);
+        return s + tot * (p.cost || 0);
+      }, 0);
+      const outCount = filtered.filter(p => ((showHQ ? (p.stockHQ || 0) : 0) + (showCN ? (p.stockCN || 0) : 0)) <= 0).length;
+
       el.innerHTML = `
         <div class="container">
+          <div class="stats-3" style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;">
+            <div class="card" style="padding:14px 18px;">
+              <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;">Tổng mặt hàng</div>
+              <div style="font-size:22px;font-weight:800;color:var(--text);margin-top:4px;">${filtered.length} <span style="font-size:12px;font-weight:500;color:var(--muted);">/ ${state.data.products.length} SP</span></div>
+            </div>
+            <div class="card" style="padding:14px 18px;">
+              <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;">Tổng giá trị tồn kho</div>
+              <div style="font-size:22px;font-weight:800;color:var(--blue);margin-top:4px;">${fmtVND(totalValue)}</div>
+            </div>
+            <div class="card" style="padding:14px 18px;">
+              <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;">Hết hàng / Cần nhập</div>
+              <div style="font-size:22px;font-weight:800;color:${outCount>0?'var(--rose)':'var(--emerald)'};margin-top:4px;">${outCount} <span style="font-size:12px;font-weight:500;color:var(--muted);">mặt hàng</span></div>
+            </div>
+          </div>
+
           <div class="card">
-            <div class="card-header"><span class="card-title">Tồn kho Vật liệu</span></div>
+            <div class="card-header" style="flex-wrap:wrap;gap:10px;justify-content:space-between;">
+              <span class="card-title">Tồn kho Vật liệu (${filtered.length})</span>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <input type="text" class="input" style="width:220px;" placeholder="Tìm mã, tên, nhóm vật liệu..." value="${state.stockSearch || ''}" oninput="state.stockSearch=this.value;renderMainPreserveFocus(this)" />
+                <select class="select" style="width:auto;" onchange="state.stockCatFilter=this.value;renderMain()">
+                  <option value="all">Tất cả nhóm (${cats.length})</option>
+                  ${cats.map(c => `<option value="${c}" ${catF===c?'selected':''}>${c}</option>`).join('')}
+                </select>
+                <select class="select" style="width:auto;" onchange="state.stockStatusFilter=this.value;renderMain()">
+                  <option value="all" ${stF==='all'?'selected':''}>Tất cả tồn kho</option>
+                  <option value="in" ${stF==='in'?'selected':''}>Còn hàng (&gt;0)</option>
+                  <option value="out" ${stF==='out'?'selected':''}>Hết hàng (=0)</option>
+                </select>
+              </div>
+            </div>
             <div class="table-scroll">
               <table>
-                <thead><tr><th>Mã</th><th>Tên vật liệu</th><th class="text-center">ĐVT</th>${showHQ?'<th class="text-right">Trụ sở</th>':''}${showCN?'<th class="text-right">Chi nhánh</th>':''}</tr></thead>
+                <thead><tr><th>Mã</th><th>Tên vật liệu</th><th>Nhóm vật liệu</th><th class="text-center">ĐVT</th>${showHQ?'<th class="text-right">Trụ sở</th>':''}${showCN?'<th class="text-right">Chi nhánh</th>':''}<th class="text-right">Tổng tồn</th><th class="text-right">Giá nhập</th><th class="text-right">Giá trị kho</th></tr></thead>
                 <tbody>
-                  ${state.data.products.map(p => `
+                  ${filtered.map(p => {
+                    const tot = (showHQ ? (p.stockHQ || 0) : 0) + (showCN ? (p.stockCN || 0) : 0);
+                    const val = tot * (p.cost || 0);
+                    return `
                     <tr>
-                      <td style="font-family:monospace;font-weight:600">${p.code}</td><td><strong>${p.name}</strong></td><td class="text-center">${p.unit}</td>
-                      ${showHQ?`<td class="text-right"><strong>${p.stockHQ}</strong></td>`:''}
-                      ${showCN?`<td class="text-right"><strong>${p.stockCN}</strong></td>`:''}
-                    </tr>
-                  `).join('')}
+                      <td style="font-family:monospace;font-weight:600">${p.code}</td>
+                      <td><strong>${p.name}</strong></td>
+                      <td><span class="badge" style="background:#eff6ff;color:#1d4ed8;">${p.category || 'Khác'}</span></td>
+                      <td class="text-center">${p.unit}</td>
+                      ${showHQ?`<td class="text-right"><strong>${p.stockHQ || 0}</strong></td>`:''}
+                      ${showCN?`<td class="text-right"><strong>${p.stockCN || 0}</strong></td>`:''}
+                      <td class="text-right"><strong style="color:${tot<=0?'var(--rose)':'var(--emerald)'};">${tot}</strong></td>
+                      <td class="text-right">${fmtVND(p.cost || 0)}</td>
+                      <td class="text-right"><strong>${fmtVND(val)}</strong></td>
+                    </tr>`;
+                  }).join('')}
                 </tbody>
               </table>
             </div>
@@ -3943,9 +4006,11 @@
               <div class="card-header" style="flex-wrap:wrap; gap:8px;">
                 <span class="card-title">Bảng Lương & Thực Lĩnh (${mo}/${yr})</span>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                  <button class="btn btn-primary btn-sm" onclick="payAllSalariesToCashbook('${month}')">Chốt & Chi lương vào Sổ quỹ</button>
+                  ${(state.data.cashbook || []).some(t => t.type === 'out' && (t.content || '').includes('Chi trả lương nhân viên tháng ' + mo + '/' + yr))
+                    ? `<button class="btn btn-outline btn-sm" disabled style="opacity:0.75;cursor:not-allowed;color:#059669;border-color:#059669;">✓ Đã chi lương ${mo}/${yr}</button>`
+                    : `<button class="btn btn-primary btn-sm" onclick="payAllSalariesToCashbook('${month}')">Chốt & Chi lương vào Sổ quỹ</button>`}
                   <button class="btn btn-outline btn-sm" onclick="exportPayrollExcel('${month}')">Xuất Excel</button>
-                  <button class="btn btn-emerald btn-sm" onclick="window.print()">In / PDF</button>
+                  <button class="btn btn-primary btn-sm" onclick="window.print()">In / PDF</button>
                 </div>
               </div>
               <div class="table-scroll">
