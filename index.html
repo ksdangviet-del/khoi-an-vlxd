@@ -4,15 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Khởi An VLXD Pro — Phân Quyền & Đa Cơ Sở</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg-app: #f1f5f9;
+      --bg-app: #f8fafc;
       --bg-card: #ffffff;
       --bg-sidebar: #0f172a;
       --border: #e2e8f0;
-      --text: #1e293b;
+      --text: #0f172a;
       --muted: #64748b;
       --accent: #f59e0b;
+      --primary: #2563eb;
       --blue: #2563eb;
       --blue-bg: #eff6ff;
       --emerald: #059669;
@@ -22,8 +26,14 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    .card { box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); border-radius: 12px !important; }
+    .btn { transition: all 0.15s ease; }
+    .btn:active { transform: scale(0.98); }
+    table thead th { background: #eff6ff !important; color: #1e3a8a !important; }
+    table tbody tr:hover { background: #f8fafc; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
       background: var(--bg-app); color: var(--text); line-height: 1.5;
     }
 
@@ -238,7 +248,7 @@
       <div class="sidebar-header">
         <div class="brand-icon">KA</div>
         <div>
-          <div class="brand-title">KHỞI AN VLXD <span style="color:#fbbf24;font-size:10px;font-weight:700;margin-left:4px;">v2.5</span></div>
+          <div class="brand-title">KHỞI AN VLXD <span style="color:#fbbf24;font-size:10px;font-weight:700;margin-left:4px;">v2.8</span></div>
           <div class="brand-sub" id="user-role-label">Quản lý Đa cơ sở</div>
         </div>
       </div>
@@ -455,19 +465,20 @@
       posPriceMode: 'retail'
     };
 
+    const svgIco = (d) => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">${d}</svg>`;
     const ALL_NAVS = [
-      { id: 'overview', perm: 'overview', label: 'Tổng quan', icon: '📊' },
-      { id: 'shareholders', perm: 'shareholders', label: 'Cổ đông', icon: '🤝' },
-      { id: 'customers', perm: 'customers', label: 'Khách hàng', icon: '👥' },
-      { id: 'products', perm: 'products', label: 'Hàng hoá', icon: '🏷️' },
-      { id: 'purchases', perm: 'purchases', label: 'Mua hàng', icon: '🚚' },
-      { id: 'contracts', perm: 'contracts', label: 'Hợp đồng & BG', icon: '📝' },
-      { id: 'pos', perm: 'pos', label: 'Bán hàng', icon: '🛒' },
-      { id: 'stock', perm: 'stock', label: 'Kho hàng', icon: '📦' },
-      { id: 'cashbook', perm: 'cashbook', label: 'Sổ quỹ', icon: '💰' },
-      { id: 'employees', perm: 'cashbook', label: 'Nhân viên', icon: '👷' },
-      { id: 'admin', perm: 'admin', label: 'Phân quyền', icon: '🔐' },
-      { id: 'audit', perm: 'admin', label: 'Kiểm toán', icon: '🛡️' }
+      { id: 'overview', perm: 'overview', label: 'Tổng quan', icon: svgIco('<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>') },
+      { id: 'shareholders', perm: 'shareholders', label: 'Cổ đông', icon: svgIco('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>') },
+      { id: 'customers', perm: 'customers', label: 'Khách hàng', icon: svgIco('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>') },
+      { id: 'products', perm: 'products', label: 'Hàng hoá', icon: svgIco('<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>') },
+      { id: 'purchases', perm: 'purchases', label: 'Mua hàng', icon: svgIco('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>') },
+      { id: 'contracts', perm: 'contracts', label: 'Hợp đồng & BG', icon: svgIco('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>') },
+      { id: 'pos', perm: 'pos', label: 'Bán hàng', icon: svgIco('<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>') },
+      { id: 'stock', perm: 'stock', label: 'Kho hàng', icon: svgIco('<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>') },
+      { id: 'cashbook', perm: 'cashbook', label: 'Sổ quỹ', icon: svgIco('<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>') },
+      { id: 'employees', perm: 'cashbook', label: 'Nhân viên', icon: svgIco('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>') },
+      { id: 'admin', perm: 'admin', label: 'Phân quyền', icon: svgIco('<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>') },
+      { id: 'audit', perm: 'admin', label: 'Kiểm toán', icon: svgIco('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>') }
     ];
 
     function loadData() {
@@ -596,6 +607,17 @@
       else if (state.tab === 'audit') renderAuditLog(el);
     }
 
+    function renderKeepFocus(id) {
+      const el = document.getElementById(id);
+      const pos = el ? el.selectionStart : null;
+      renderMain();
+      const newEl = document.getElementById(id);
+      if (newEl) {
+        newEl.focus();
+        if (pos !== null) { try { newEl.setSelectionRange(pos, pos); } catch (e) {} }
+      }
+    }
+
     // 1. TỔNG QUAN
     function renderOverview(el) {
       const u = state.currentUser;
@@ -698,14 +720,23 @@
           custMap[cn].cost += sq * (it.cost || 0);
         });
       });
-      const custRows = Object.entries(custMap).map(([name, d]) => ({ name, rev: d.rev, cost: d.cost + d.tripCost, profit: d.rev - d.cost - d.tripCost })).sort((a, b) => b.profit - a.profit);
+      const ovCG = state.ovCustGroup || 'all';
+      const ovCQ = removeAccents((state.ovCustSearch || '').trim());
+      const custRows = Object.entries(custMap).map(([name, d]) => {
+        const kh = (state.data.customers || []).find(k => k.name.toLowerCase() === name.toLowerCase());
+        const group = kh ? (kh.group || 'Khách lẻ') : 'Khách lẻ';
+        return { name, group, rev: d.rev, cost: d.cost + d.tripCost, profit: d.rev - d.cost - d.tripCost };
+      }).filter(c =>
+        (ovCG === 'all' || c.group === ovCG) &&
+        (!ovCQ || removeAccents(`${c.name} ${c.group}`).includes(ovCQ))
+      ).sort((a, b) => b.profit - a.profit);
 
       el.innerHTML = `
         <div class="container">
           <div class="card" style="padding:12px 16px;">
             <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
               <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-                <input class="input" style="width:210px;" value="${state.ovSearch || ''}" oninput="state.ovSearch=this.value;renderMain()" placeholder="Tìm khách hàng, xe, mã đơn..." />
+                <input id="ov-search-input" class="input" style="width:210px;" value="${state.ovSearch || ''}" oninput="state.ovSearch=this.value;renderKeepFocus('ov-search-input')" placeholder="Tìm khách hàng, xe, mã đơn..." />
                 <span style="font-size:11px;color:var(--muted);font-weight:600;">Từ:</span><input type="date" class="input" style="width:auto;" value="${ovFrom}" onchange="state.ovFrom=this.value;renderMain()" />
                 <span style="font-size:11px;color:var(--muted);font-weight:600;">Đến:</span><input type="date" class="input" style="width:auto;" value="${ovTo}" onchange="state.ovTo=this.value;renderMain()" />
               </div>
@@ -762,19 +793,29 @@
           </div>
 
           <div class="card">
-            <div class="card-header"><span class="card-title">👥 Lợi nhuận Ròng Theo Khách Hàng (${custRows.length}) — Đã trừ Giá vốn & Cước/Bốc xếp</span></div>
+            <div class="card-header" style="flex-wrap:wrap; gap:8px;">
+              <span class="card-title">👥 Lợi nhuận Ròng Theo Khách Hàng (${custRows.length}) — Đã trừ Giá vốn & Cước/Bốc xếp</span>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <input id="ov-cust-search-input" class="input" style="width:180px;" value="${state.ovCustSearch || ''}" oninput="state.ovCustSearch=this.value;renderKeepFocus('ov-cust-search-input')" placeholder="Tìm tên KH, nhóm..." />
+                <select class="select" style="width:auto;" onchange="state.ovCustGroup=this.value;renderMain()">
+                  <option value="all" ${ovCG==='all'?'selected':''}>Tất cả nhóm KH</option>
+                  ${(state.data.customerGroups || ['Công ty XD', 'Nhà thầu', 'Chủ nhà', 'Đại lý']).map(g => `<option value="${g}" ${ovCG===g?'selected':''}>${g}</option>`).join('')}
+                </select>
+              </div>
+            </div>
             <div class="table-scroll" style="max-height:300px; overflow-y:auto;">
               <table style="font-size:12px;">
-                <thead><tr><th>Khách hàng</th><th class="text-right">Doanh thu</th><th class="text-right">Giá vốn + Cước/Bốc xếp</th><th class="text-right">Lợi nhuận ròng</th></tr></thead>
+                <thead><tr><th>Khách hàng</th><th>Nhóm KH</th><th class="text-right">Doanh thu</th><th class="text-right">Giá vốn + Cước/Bốc xếp</th><th class="text-right">Lợi nhuận ròng</th></tr></thead>
                 <tbody>
-                  ${custRows.length === 0 ? '<tr><td colspan="4" class="text-center" style="padding:16px;color:var(--muted)">Không có dữ liệu.</td></tr>' : custRows.map(c => `
+                  ${custRows.length === 0 ? '<tr><td colspan="5" class="text-center" style="padding:16px;color:var(--muted)">Không có dữ liệu.</td></tr>' : custRows.map(c => `
                     <tr>
                       <td><strong>${c.name}</strong></td>
+                      <td><span class="badge ${c.group.includes('Công ty')?'badge-hq':'badge-cn'}">${c.group}</span></td>
                       <td class="text-right" style="color:var(--blue)">${fmtVND(c.rev)}</td>
                       <td class="text-right" style="color:var(--muted)">${fmtVND(c.cost)}</td>
                       <td class="text-right" style="font-weight:700;color:${c.profit>=0?'var(--emerald)':'var(--rose)'}">${fmtVND(c.profit)}</td>
                     </tr>
-                  `).join('')}
+                  `).join('') + `<tr style="background:#f8fafc;font-weight:800;"><td colspan="2">TỔNG CỘNG (${custRows.length} KH)</td><td class="text-right" style="color:var(--blue);">${fmtVND(custRows.reduce((s,c)=>s+c.rev,0))}</td><td class="text-right" style="color:var(--muted);">${fmtVND(custRows.reduce((s,c)=>s+c.cost,0))}</td><td class="text-right" style="color:var(--emerald);">${fmtVND(custRows.reduce((s,c)=>s+c.profit,0))}</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -1869,7 +1910,7 @@
             <div class="card-header" style="flex-wrap:wrap; gap:8px;">
               <span class="card-title">💰 Lịch sử Sổ quỹ (Thu: <span style="color:var(--emerald)">+${fmtVND(totalIn)}</span> • Chi: <span style="color:var(--rose)">-${fmtVND(totalOut)}</span>)</span>
               <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-                <input class="input" style="width:180px;" value="${state.cbSearch || ''}" oninput="state.cbSearch=this.value;renderMain()" placeholder="Tìm KH, NCC, nội dung..." />
+                <input id="cb-search-input" class="input" style="width:180px;" value="${state.cbSearch || ''}" oninput="state.cbSearch=this.value;renderKeepFocus('cb-search-input')" placeholder="Tìm KH, NCC, nội dung..." />
                 <select class="select" style="width:auto;" onchange="state.cbStaffFilter=this.value;renderMain()">
                   <option value="all" ${(state.cbStaffFilter||'all')==='all'?'selected':''}>Tất cả nhân viên</option>
                   <option value="Tuấn KA" ${state.cbStaffFilter==='Tuấn KA'?'selected':''}>Tuấn KA</option>
@@ -3470,7 +3511,7 @@
               <div class="card-header" style="flex-wrap:wrap; gap:8px;">
                 <span class="card-title">📜 Lịch sử Nhập / Trả hàng (${(state.data.purchases||[]).length})</span>
                 <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                  <input class="input" style="width:170px;" value="${state.purSearch || ''}" oninput="state.purSearch=this.value;renderMain()" placeholder="Tìm mã, NCC, hàng..." />
+                  <input id="pur-search-input" class="input" style="width:170px;" value="${state.purSearch || ''}" oninput="state.purSearch=this.value;renderKeepFocus('pur-search-input')" placeholder="Tìm mã, NCC, hàng..." />
                   <select class="select" style="width:auto;" onchange="state.purSupFilter=this.value;renderMain()">
                     <option value="all" ${(state.purSupFilter||'all')==='all'?'selected':''}>Tất cả đối tác</option>
                     ${suppliers.map(s => `<option value="${s.name}" ${state.purSupFilter===s.name?'selected':''}>${s.name}</option>`).join('')}
