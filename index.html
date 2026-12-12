@@ -26,6 +26,7 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    input, select, textarea, button { font-family: inherit; }
     .card { box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); border-radius: 12px !important; }
     .btn { transition: all 0.15s ease; }
     .btn:active { transform: scale(0.98); }
@@ -248,7 +249,7 @@
       <div class="sidebar-header">
         <div class="brand-icon">KA</div>
         <div>
-          <div class="brand-title">KHỞI AN VLXD <span style="color:#fbbf24;font-size:10px;font-weight:700;margin-left:4px;">v2.8</span></div>
+          <div class="brand-title">KHỞI AN VLXD <span style="color:#fbbf24;font-size:10px;font-weight:700;margin-left:4px;">v3.2</span></div>
           <div class="brand-sub" id="user-role-label">Quản lý Đa cơ sở</div>
         </div>
       </div>
@@ -270,7 +271,7 @@
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <div class="branch-switcher" id="branch-switcher"></div>
-          <button class="btn btn-outline btn-sm" id="notif-btn" onclick="enableBrowserNotifications()" title="Bật âm báo & thông báo">🔔 Bật thông báo</button>
+          <button class="btn btn-outline btn-sm" id="notif-btn" onclick="enableBrowserNotifications()" title="Bật âm báo & thông báo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Bật thông báo</button>
           <button class="btn btn-outline btn-sm" onclick="logout()" style="display:inline-flex;">Đăng xuất</button>
         </div>
       </header>
@@ -329,7 +330,7 @@
   <div id="confirm-delete-modal" class="modal-backdrop">
     <div class="modal-box" style="max-width:400px;">
       <div class="card-header">
-        <span class="card-title" id="confirm-modal-title" style="color:var(--rose);">⚠️ Xác nhận xóa</span>
+        <span class="card-title" id="confirm-modal-title" style="color:var(--rose);">Xác nhận xóa</span>
         <button class="btn btn-outline btn-sm" onclick="closeConfirmDelete()">✕</button>
       </div>
       <p id="confirm-delete-msg" style="font-size:14px; color:var(--text); margin-bottom:16px;"></p>
@@ -465,6 +466,7 @@
       posPriceMode: 'retail'
     };
 
+    const ico14 = (d) => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;flex-shrink:0;">${d}</svg>`;
     const svgIco = (d) => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">${d}</svg>`;
     const ALL_NAVS = [
       { id: 'overview', perm: 'overview', label: 'Tổng quan', icon: svgIco('<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>') },
@@ -741,8 +743,8 @@
                 <span style="font-size:11px;color:var(--muted);font-weight:600;">Đến:</span><input type="date" class="input" style="width:auto;" value="${ovTo}" onchange="state.ovTo=this.value;renderMain()" />
               </div>
               <div style="display:flex; gap:6px;">
-                <button class="btn btn-outline btn-sm" onclick="exportOverviewExcel()">📊 Xuất Excel</button>
-                <button class="btn btn-emerald btn-sm" onclick="window.print()">📄 In / Lưu PDF</button>
+                <button class="btn btn-outline btn-sm" onclick="exportOverviewExcel()">Xuất Excel</button>
+                <button class="btn btn-emerald btn-sm" onclick="window.print()">${ico14('<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>')}In / Lưu PDF</button>
               </div>
             </div>
           </div>
@@ -757,7 +759,7 @@
 
           <div class="grid-2">
             <div class="card">
-              <div class="card-header"><span class="card-title">🥧 Cơ cấu Chi phí Toàn Công Ty</span></div>
+              <div class="card-header"><span class="card-title">Cơ cấu Chi phí Toàn Công Ty</span></div>
               <div style="display:flex; align-items:center; gap:20px; flex-wrap:wrap;">
                 <div style="width:140px; height:140px; border-radius:50%; background:conic-gradient(${conicGrad}); flex-shrink:0;"></div>
                 <div style="display:grid; gap:6px; font-size:12px; flex:1;">
@@ -772,7 +774,7 @@
             </div>
 
             <div class="card">
-              <div class="card-header"><span class="card-title">🚛 Hiệu quả Đội Xe Công Ty (Gồm lương & dầu/sửa)</span></div>
+              <div class="card-header"><span class="card-title">Hiệu quả Đội Xe Công Ty (Gồm lương & dầu/sửa)</span></div>
               <div class="table-scroll">
                 <table style="font-size:12px;">
                   <thead><tr><th>Xe / Thiết bị</th><th class="text-right">Doanh thu</th><th class="text-right">Chi phí</th><th class="text-right">Lợi nhuận</th></tr></thead>
@@ -794,7 +796,7 @@
 
           <div class="card">
             <div class="card-header" style="flex-wrap:wrap; gap:8px;">
-              <span class="card-title">👥 Lợi nhuận Ròng Theo Khách Hàng (${custRows.length}) — Đã trừ Giá vốn & Cước/Bốc xếp</span>
+              <span class="card-title">Lợi nhuận Ròng Theo Khách Hàng (${custRows.length}) — Đã trừ Giá vốn & Cước/Bốc xếp</span>
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <input id="ov-cust-search-input" class="input" style="width:180px;" value="${state.ovCustSearch || ''}" oninput="state.ovCustSearch=this.value;renderKeepFocus('ov-cust-search-input')" placeholder="Tìm tên KH, nhóm..." />
                 <select class="select" style="width:auto;" onchange="state.ovCustGroup=this.value;renderMain()">
@@ -839,7 +841,7 @@
       el.innerHTML = `
         <div class="container">
           <div class="card">
-            <div class="card-header"><span class="card-title">🤝 Bảng Chia Lợi Nhuận Cổ Đông</span></div>
+            <div class="card-header"><span class="card-title">Bảng Chia Lợi Nhuận Cổ Đông</span></div>
             <div class="table-scroll">
               <table>
                 <thead><tr><th>Cổ đông</th><th>Vai trò</th><th class="text-center">Tỷ lệ Trụ sở</th><th class="text-right">Từ Trụ sở</th><th class="text-right">Từ Chi nhánh</th><th class="text-right">Tổng nhận</th></tr></thead>
@@ -929,8 +931,8 @@
       el.innerHTML = `
         <div class="container">
           <div style="display:inline-flex; background:#e2e8f0; padding:4px; border-radius:10px; gap:4px; align-self:flex-start;">
-            <button class="btn btn-sm ${state.posSubTab==='pos'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.posSubTab='pos';renderMain()">🛒 Tạo đơn (POS)</button>
-            <button class="btn btn-sm ${state.posSubTab==='history'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.posSubTab='history';renderMain()">📜 Lịch sử bán hàng (${salesList.length})</button>
+            <button class="btn btn-sm ${state.posSubTab==='pos'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.posSubTab='pos';renderMain()">Tạo đơn (POS)</button>
+            <button class="btn btn-sm ${state.posSubTab==='history'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.posSubTab='history';renderMain()">Lịch sử bán hàng (${salesList.length})</button>
           </div>
           ${state.posSubTab === 'history' ? `
             <div class="card" style="padding:12px 16px;">
@@ -950,16 +952,16 @@
                   if (!state.saleCustFilter) return '';
                   const kh = (state.data.customers || []).find(k => k.name === state.saleCustFilter);
                   const cur = kh ? (kh.currentBatch || 1) : 1;
-                  return `<button class="btn btn-primary btn-sm" onclick="closeCustomerBatch('${state.saleCustFilter.replace(/'/g, "\\'")}')">🔒 Chốt Đợt ${cur} → Đợt ${cur + 1}</button>`;
+                  return `<button class="btn btn-primary btn-sm" onclick="closeCustomerBatch('${state.saleCustFilter.replace(/'/g, "\\'")}')">Chốt Đợt ${cur} → Đợt ${cur + 1}</button>`;
                 })()}
                 ${(() => {
                   const mpCount = filteredSales.filter(s => !s.isReturn && ((s.items||[]).some(it => (it.price||0) <= 0) || !(s.truck||'').trim())).length;
-                  return `<button class="btn btn-sm ${state.saleMissingPriceOnly?'btn-primary':'btn-outline'}" style="${state.saleMissingPriceOnly?'background:#d97706;border-color:#d97706;':'color:#b45309;border-color:#fcd34d;background:#fffbeb;'}" onclick="state.saleMissingPriceOnly=!state.saleMissingPriceOnly;renderMain()">⚠️ Đơn thiếu thông tin (${mpCount})</button>`;
+                  return `<button class="btn btn-sm ${state.saleMissingPriceOnly?'btn-primary':'btn-outline'}" style="${state.saleMissingPriceOnly?'background:#d97706;border-color:#d97706;':'color:#b45309;border-color:#fcd34d;background:#fffbeb;'}" onclick="state.saleMissingPriceOnly=!state.saleMissingPriceOnly;renderMain()">Đơn thiếu thông tin (${mpCount})</button>`;
                 })()}
                 <div style="display:flex; gap:6px;">
-                  <button class="btn btn-outline btn-sm" onclick="exportSalesHistoryPNG()">🖼️ Ảnh</button>
-                  <button class="btn btn-outline btn-sm" onclick="exportSalesHistoryExcel()">📊 Excel</button>
-                  <button class="btn btn-emerald btn-sm" onclick="printSalesHistoryPDF()">📄 PDF</button>
+                  <button class="btn btn-outline btn-sm" onclick="exportSalesHistoryPNG()">Ảnh</button>
+                  <button class="btn btn-outline btn-sm" onclick="exportSalesHistoryExcel()">Excel</button>
+                  <button class="btn btn-emerald btn-sm" onclick="printSalesHistoryPDF()">PDF</button>
                 </div>
               </div>
             </div>
@@ -976,7 +978,7 @@
                       const hasZeroPrice = (s.items||[]).some(it => (it.price||0) <= 0);
                       const missingTruck = !s.isReturn && !(s.truck||'').trim();
                       return `<tr style="cursor:pointer;" onclick="openInvoiceById('${s.id}')">
-                        <td style="font-family:monospace;font-weight:600;color:${s.isReturn?'var(--rose)':'var(--blue)'};">${s.code}${s.isReturn?' <span style="font-size:10px;background:#fee2e2;color:#b91c1c;padding:1px 5px;border-radius:4px;">Trả hàng</span>':''}${hasZeroPrice?' <span style="font-size:10px;background:#fef3c7;color:#b45309;padding:1px 5px;border-radius:4px;font-weight:700;">⚠️ Chưa có giá</span>':''}${missingTruck?' <span style="font-size:10px;background:#e0f2fe;color:#0369a1;padding:1px 5px;border-radius:4px;font-weight:700;">🚛 Thiếu xe</span>':''}</td>
+                        <td style="font-family:monospace;font-weight:600;color:${s.isReturn?'var(--rose)':'var(--blue)'};">${s.code}${s.isReturn?' <span style="font-size:10px;background:#fee2e2;color:#b91c1c;padding:1px 5px;border-radius:4px;">Trả hàng</span>':''}${hasZeroPrice?'<span style="font-size:10px;background:#fef3c7;color:#b45309;padding:1px 5px;border-radius:4px;font-weight:700;">Chưa có giá</span>':''}${missingTruck?' <span style="font-size:10px;background:#e0f2fe;color:#0369a1;padding:1px 5px;border-radius:4px;font-weight:700;">Thiếu xe</span>':''}</td>
                         <td style="white-space:nowrap;">${fmtDateVN(s.date)}</td>
                         <td><span class="badge badge-hq">${s.batch || 'Đợt 1'}</span></td>
                         <td><strong>${s.customer}</strong>${s.address ? `<div style="font-size:11px;color:var(--muted)">${s.address}</div>` : ''}<div style="font-size:11px;color:#334155;margin-top:2px;">${(s.items||[]).map(i=>`${i.name} (<b>${i.qty}</b> × ${fmtVND(i.price)})`).join(', ')}</div></td>
@@ -998,19 +1000,19 @@
             <div class="card">
               <div class="card-header">
                 <span class="card-title">1. Chọn Hàng Hoá Nhanh</span>
-                <span class="badge badge-blue">🏷️ Giá thị trường / Giá HĐ</span>
+                <span class="badge badge-blue">Giá thị trường / Giá HĐ</span>
               </div>
               <input id="pos-prod-search" class="input" style="margin-bottom:8px;" value="${state.posProdSearch || ''}" oninput="handlePosProdSearch(this.value)" placeholder="Gõ tên hàng hóa để tìm trong 83 món..." />
               <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:10px;">
                 ${['all', ...Array.from(new Set(state.data.products.map(p => p.category || 'Khác')))].map(cat => {
                   const active = (state.posCatFilter || 'all') === cat;
-                  return `<button type="button" onclick="savePosFormState();state.posCatFilter='${cat}';state.posProdSearch='';renderMain()" style="padding:4px 9px; font-size:11px; border-radius:99px; cursor:pointer; border:1px solid ${active ? 'var(--primary)' : 'var(--border)'}; background:${active ? 'var(--primary)' : '#f8fafc'}; color:${active ? '#fff' : '#334155'}; font-weight:${active ? '700' : '500'};">${cat === 'all' ? '⭐ Bán chạy' : cat}</button>`;
+                  return `<button type="button" onclick="savePosFormState();state.posCatFilter='${cat}';state.posProdSearch='';renderMain()" style="padding:4px 9px; font-size:11px; border-radius:99px; cursor:pointer; border:1px solid ${active ? 'var(--primary)' : 'var(--border)'}; background:${active ? 'var(--primary)' : '#f8fafc'}; color:${active ? '#fff' : '#334155'}; font-weight:${active ? '700' : '500'};">${cat === 'all' ? 'Bán chạy' : cat}</button>`;
                 }).join('')}
               </div>
               ${(() => {
                 const cat = state.posCatFilter || 'all';
                 const listToShow = q ? matchedProds : (cat !== 'all' ? state.data.products.filter(p => (p.category || 'Khác') === cat) : pinnedProds);
-                const title = q ? `🔍 Kết quả tìm kiếm (${listToShow.length})` : (cat !== 'all' ? `📦 Nhóm: ${cat} (${listToShow.length})` : '📌 Hàng bán chạy (Ghim cố định)');
+                const title = q ? `Kết quả tìm kiếm (${listToShow.length})` : (cat !== 'all' ? `Nhóm: ${cat} (${listToShow.length})` : 'Hàng bán chạy (Ghim cố định)');
                 return `
                   <div style="font-size:11px; font-weight:700; color:var(--muted); margin-bottom:6px; text-transform:uppercase;">${title}</div>
                   <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; max-height:360px; overflow-y:auto; padding-right:2px;">
@@ -1033,11 +1035,11 @@
               <div class="card-header" style="flex-wrap:wrap; gap:8px;">
                 <span class="card-title">2. Thông tin đơn & Thanh toán</span>
                 <div style="display:inline-flex; background:#e2e8f0; padding:3px; border-radius:8px; gap:3px;">
-                  <button type="button" class="btn btn-sm ${(state.posOrderMode||'sale')==='sale'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="savePosFormState();state.posOrderMode='sale';renderMain()">🛒 Xuất bán</button>
-                  <button type="button" class="btn btn-sm ${state.posOrderMode==='return'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;${state.posOrderMode==='return'?'background:var(--rose);':''}" onclick="savePosFormState();state.posOrderMode='return';renderMain()">↩️ Khách trả hàng</button>
+                  <button type="button" class="btn btn-sm ${(state.posOrderMode||'sale')==='sale'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="savePosFormState();state.posOrderMode='sale';renderMain()">Xuất bán</button>
+                  <button type="button" class="btn btn-sm ${state.posOrderMode==='return'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;${state.posOrderMode==='return'?'background:var(--rose);':''}" onclick="savePosFormState();state.posOrderMode='return';renderMain()">Khách trả hàng</button>
                 </div>
               </div>
-              ${state.posOrderMode === 'return' ? `<div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;padding:8px 10px;border-radius:8px;font-size:12px;margin-bottom:10px;font-weight:600;">↩️ Chế độ Khách trả hàng: Tự động cộng lại tồn kho & trừ công nợ cho khách.</div>` : ''}
+              ${state.posOrderMode === 'return' ? `<div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;padding:8px 10px;border-radius:8px;font-size:12px;margin-bottom:10px;font-weight:600;">Chế độ Khách trả hàng: Tự động cộng lại tồn kho & trừ công nợ cho khách.</div>` : ''}
               <div class="form-grid">
                 <div class="form-2">
                   <div>
@@ -1075,7 +1077,7 @@
                     ${cts.map(ct => {
                       const genRem = Math.max(0, (ct.commonDeposit || ct.generalDeposit || 0) - (ct.commonDepositUsed || ct.generalDepositUsed || 0));
                       const itemDeps = (ct.items || []).filter(it => (it.deposit || 0) > 0).map(it => `${it.name}: còn <b>${fmtVND(Math.max(0, it.deposit - (it.depositUsed || 0)))}</b>`);
-                      return `<div><b>📝 Hợp đồng ${ct.code}:</b> ${genRem > 0 ? `Cọc chung còn <b>${fmtVND(genRem)}</b>` : 'Chưa có cọc chung'}${itemDeps.length ? ' | Cọc riêng: ' + itemDeps.join(', ') : ''}</div>`;
+                      return `<div><b>Hợp đồng ${ct.code}:</b> ${genRem > 0 ? `Cọc chung còn <b>${fmtVND(genRem)}</b>` : 'Chưa có cọc chung'}${itemDeps.length ? ' | Cọc riêng: ' + itemDeps.join(', ') : ''}</div>`;
                     }).join('')}
                   </div>`;
                 })()}
@@ -1104,8 +1106,8 @@
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px; flex-wrap:wrap;">
                           <strong>${c.name} <span style="font-size:11px;color:var(--muted)">(${c.unit})</span></strong>
                           <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
-                            ${ctItem ? `<button type="button" class="btn btn-sm" style="padding:2px 6px;font-size:10px;${c.price===ctItem.price?'background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;font-weight:700;':'background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;'}" onclick="setPosCartPriceMode(${i}, ${ctItem.price}, true)">📝 Giá HĐ</button>` : ''}
-                            <button type="button" class="btn btn-sm" style="padding:2px 6px;font-size:10px;${c.price===(prod?prod.retail:0)?'background:#dcfce7;color:#15803d;border:1px solid #86efac;font-weight:700;':'background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;'}" onclick="setPosCartPriceMode(${i}, ${prod?prod.retail:0}, false)">🏷️ Giá thị trường</button>
+                            ${ctItem ? `<button type="button" class="btn btn-sm" style="padding:2px 6px;font-size:10px;${c.price===ctItem.price?'background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;font-weight:700;':'background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;'}" onclick="setPosCartPriceMode(${i}, ${ctItem.price}, true)">Giá HĐ</button>` : ''}
+                            <button type="button" class="btn btn-sm" style="padding:2px 6px;font-size:10px;${c.price===(prod?prod.retail:0)?'background:#dcfce7;color:#15803d;border:1px solid #86efac;font-weight:700;':'background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;'}" onclick="setPosCartPriceMode(${i}, ${prod?prod.retail:0}, false)">Giá thị trường</button>
                             <button class="btn btn-outline btn-sm" onclick="state.posCart.splice(${i},1);renderMain()">✕</button>
                           </div>
                         </div>
@@ -1129,7 +1131,7 @@
                             <div class="text-right" id="pos-row-total-${i}" style="font-weight:700; color:var(--blue); font-size:12px;">${fmtVND(c.qty * c.price)}</div>
                           </div>
                           <div style="display:flex; align-items:center; gap:8px; margin-top:6px; padding:4px 8px; background:#eff6ff; border-radius:6px; font-size:11px; color:#1e40af;">
-                            <span>${(!c.supplier || c.supplier==='Kho công ty') ? '📦 Xuất từ <b>Kho Cty</b> — SL trừ kho:' : `🚚 Nhập thẳng từ <b>${c.supplier}</b> — SL nhập NCC:`}</span>
+                            <span>${(!c.supplier || c.supplier==='Kho công ty') ? 'Xuất từ <b>Kho Cty</b> — SL trừ kho:' : `Nhập thẳng từ <b>${c.supplier}</b> — SL nhập NCC:`}</span>
                             <input id="pos-supqty-${i}" type="text" inputmode="decimal" class="input" style="width:70px; padding:2px 6px; font-size:11px; text-align:center;" value="${(c.supQty !== undefined ? c.supQty : c.qty) ? new Intl.NumberFormat('vi-VN').format(c.supQty !== undefined ? c.supQty : c.qty) : '0'}" oninput="state.posCart[${i}].supQty=formatQtyEl(this);" />
                             <span>(${prod?prod.unit:''})</span>
                           </div>
@@ -1148,11 +1150,11 @@
                     <label class="form-label">Khách trả ngay (₫)</label>
                     <div style="display:flex; gap:6px; align-items:center;">
                       <input id="pos-paid" type="text" inputmode="numeric" class="input" value="${(state.posForm && state.posForm.paid) ? new Intl.NumberFormat('vi-VN').format(state.posForm.paid) : '0'}" oninput="formatMoneyEl(this)" />
-                      <button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap;" onclick="const d=parseMoney(document.getElementById('pos-discount')?document.getElementById('pos-discount').value:'0'); const f=Math.max(0,${subtotal}-d); document.getElementById('pos-paid').value=new Intl.NumberFormat('vi-VN').format(f);">💯 Trả đủ</button>
+                      <button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap;" onclick="const d=parseMoney(document.getElementById('pos-discount')?document.getElementById('pos-discount').value:'0'); const f=Math.max(0,${subtotal}-d); document.getElementById('pos-paid').value=new Intl.NumberFormat('vi-VN').format(f);">Trả đủ</button>
                     </div>
                   </div>
                 </div>
-                <button class="btn ${state.posOrderMode==='return'?'btn-primary':'btn-emerald'}" style="${state.posOrderMode==='return'?'background:var(--rose);border-color:var(--rose);':''}" onclick="submitPOS()">${state.posOrderMode==='return'?'↩️ Xác nhận Trả hàng & Nhập lại kho':'✓ Hoàn tất & Xuất đơn'}</button>
+                <button class="btn ${state.posOrderMode==='return'?'btn-primary':'btn-emerald'}" style="${state.posOrderMode==='return'?'background:var(--rose);border-color:var(--rose);':''}" onclick="submitPOS()">${state.posOrderMode==='return'?'Xác nhận Trả hàng & Nhập lại kho':'Hoàn tất & Xuất đơn'}</button>
               </div>
             </div>
           </div>
@@ -1193,8 +1195,8 @@
       const diff = sumTotal - sumPaid;
       document.getElementById('print-area').innerHTML = `
         <div class="no-print" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid var(--border);">
-          <button class="btn btn-outline btn-sm" onclick="exportStatementExcel('${custName.replace(/'/g, "\\'")}')">📊 Xuất Excel</button>
-          <button class="btn btn-emerald btn-sm" onclick="window.print()">📄 In / Lưu PDF</button>
+          <button class="btn btn-outline btn-sm" onclick="exportStatementExcel('${custName.replace(/'/g, "\\'")}')">Xuất Excel</button>
+          <button class="btn btn-emerald btn-sm" onclick="window.print()">${ico14('<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>')}In / Lưu PDF</button>
         </div>
         <div style="border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:12px;">
           <div style="font-weight:800; font-size:16px;">CÔNG TY CỔ PHẦN XÂY DỰNG KHỞI AN</div>
@@ -1242,7 +1244,7 @@
         kh.currentBatch = cur + 1;
         logAudit('Chốt Đợt', `Chuyển "${custName}" từ ${curLabel} sang Đợt ${kh.currentBatch}`);
         saveData(); renderMain(); showToast(`Đã chốt ${curLabel}! "${custName}" đã chuyển sang Đợt ${kh.currentBatch}`);
-      }, '🔒 Xác nhận Chốt Đợt', 'Xác nhận Chốt Đợt');
+      }, 'Xác nhận Chốt Đợt', 'Xác nhận Chốt Đợt');
     }
 
     function getFilteredSalesHistory() {
@@ -1610,7 +1612,7 @@
       el.innerHTML = `
         <div class="container">
           <div class="card">
-            <div class="card-header"><span class="card-title">📦 Tồn kho Vật liệu</span></div>
+            <div class="card-header"><span class="card-title">Tồn kho Vật liệu</span></div>
             <div class="table-scroll">
               <table>
                 <thead><tr><th>Mã</th><th>Tên vật liệu</th><th class="text-center">ĐVT</th>${showHQ?'<th class="text-right">Trụ sở</th>':''}${showCN?'<th class="text-right">Chi nhánh</th>':''}</tr></thead>
@@ -1732,17 +1734,17 @@
           <div class="container">
             <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
               <div style="display:inline-flex; background:#e2e8f0; padding:4px; border-radius:10px; gap:4px;">
-                <button class="btn btn-sm btn-outline" style="border:none;" onclick="state.cbSubTab='main';renderMain()">💰 Lập phiếu & Lịch sử</button>
-                <button class="btn btn-sm btn-primary" style="border:none;" onclick="state.cbSubTab='report';renderMain()">📊 Báo cáo Sổ quỹ</button>
+                <button class="btn btn-sm btn-outline" style="border:none;" onclick="state.cbSubTab='main';renderMain()">Lập phiếu & Lịch sử</button>
+                <button class="btn btn-sm btn-primary" style="border:none;" onclick="state.cbSubTab='report';renderMain()">Báo cáo Sổ quỹ</button>
               </div>
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                 <span style="font-size:11px;color:var(--muted);font-weight:600;">Từ:</span><input type="date" class="input" style="width:auto;" value="${repFrom}" onchange="state.cbRepFrom=this.value;renderMain()" />
                 <span style="font-size:11px;color:var(--muted);font-weight:600;">Đến:</span><input type="date" class="input" style="width:auto;" value="${repTo}" onchange="state.cbRepTo=this.value;renderMain()" />
-                <button class="btn btn-emerald btn-sm" onclick="window.print()">📄 In / PDF</button>
+                <button class="btn btn-emerald btn-sm" onclick="window.print()">In / PDF</button>
               </div>
             </div>
             <div class="card">
-              <div class="card-header"><span class="card-title">👤 Quỹ Thực Cầm Theo Nhân Viên & Toàn Công Ty</span></div>
+              <div class="card-header"><span class="card-title">Quỹ Thực Cầm Theo Nhân Viên & Toàn Công Ty</span></div>
               <div class="table-scroll">
                 <table>
                   <thead><tr><th>Nhân viên giữ quỹ</th><th class="text-right">Tổng Thu (+)</th><th class="text-right">Tổng Chi (-)</th><th class="text-right">Quỹ Thực Cầm</th></tr></thead>
@@ -1766,7 +1768,7 @@
               </div>
             </div>
             <div class="card">
-              <div class="card-header"><span class="card-title">🚛 Chi tiết Bộ phận & Đội Xe Công Ty (Bấm vào dòng để xem Sao kê)</span></div>
+              <div class="card-header"><span class="card-title">Chi tiết Bộ phận & Đội Xe Công Ty (Bấm vào dòng để xem Sao kê)</span></div>
               <div class="table-scroll">
                 <table>
                   <thead><tr><th>Hạng mục / Xe / Bộ phận</th><th class="text-right">Tổng Thu / Doanh thu</th><th class="text-right">Tổng Chi / Chi phí</th><th class="text-right">Chênh lệch (Lãi/Lỗ)</th></tr></thead>
@@ -1775,7 +1777,7 @@
               </div>
             </div>
             <div class="card">
-              <div class="card-header"><span class="card-title">🤝 Chi tiết Đối tác Thuê Ngoài (Bấm vào dòng để xem Sao kê)</span></div>
+              <div class="card-header"><span class="card-title">Chi tiết Đối tác Thuê Ngoài (Bấm vào dòng để xem Sao kê)</span></div>
               <div class="table-scroll">
                 <table>
                   <thead><tr><th>Đối tác thuê ngoài</th><th class="text-right">Tổng Thu</th><th class="text-right">Tổng Chi</th><th class="text-right">Chênh lệch</th></tr></thead>
@@ -1791,23 +1793,23 @@
       el.innerHTML = `
         <div class="container">
           <div style="display:inline-flex; background:#e2e8f0; padding:4px; border-radius:10px; gap:4px; align-self:flex-start;">
-            <button class="btn btn-sm btn-primary" style="border:none;" onclick="state.cbSubTab='main';renderMain()">💰 Lập phiếu & Lịch sử</button>
-            <button class="btn btn-sm btn-outline" style="border:none;" onclick="state.cbSubTab='report';renderMain()">📊 Báo cáo Sổ quỹ</button>
+            <button class="btn btn-sm btn-primary" style="border:none;" onclick="state.cbSubTab='main';renderMain()">Lập phiếu & Lịch sử</button>
+            <button class="btn btn-sm btn-outline" style="border:none;" onclick="state.cbSubTab='report';renderMain()">Báo cáo Sổ quỹ</button>
           </div>
           <div class="card">
             <div class="card-header" style="flex-wrap:wrap; gap:8px;">
               <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                <span class="card-title">➕ Lập Phiếu Thu / Chi Sổ Quỹ</span>
+                <span class="card-title">${ico14('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>')}Lập Phiếu Thu / Chi Sổ Quỹ</span>
                 <div style="display:inline-flex; background:#fef3c7; border:1px solid #fcd34d; padding:3px; border-radius:8px; gap:3px;">
-                  <button type="button" class="btn btn-sm ${cbStaff==='Tuấn KA'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="state.cbStaff='Tuấn KA';renderMain()">👤 Tuấn KA</button>
-                  <button type="button" class="btn btn-sm ${cbStaff==='Phí KA'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="state.cbStaff='Phí KA';renderMain()">👤 Phí KA</button>
-                  <button type="button" class="btn btn-sm ${cbStaff==='Nội bộ'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="state.cbStaff='Nội bộ';renderMain()">🔄 Nội bộ (Không qua quỹ)</button>
+                  <button type="button" class="btn btn-sm ${cbStaff==='Tuấn KA'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="state.cbStaff='Tuấn KA';renderMain()">Tuấn KA</button>
+                  <button type="button" class="btn btn-sm ${cbStaff==='Phí KA'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="state.cbStaff='Phí KA';renderMain()">Phí KA</button>
+                  <button type="button" class="btn btn-sm ${cbStaff==='Nội bộ'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="state.cbStaff='Nội bộ';renderMain()">Nội bộ (Không qua quỹ)</button>
                 </div>
               </div>
               <div style="display:inline-flex; background:#e2e8f0; padding:3px; border-radius:8px; gap:3px;">
-                <button type="button" class="btn btn-sm ${cbTab==='cust'?'btn-primary':'btn-outline'}" style="border:none;padding:5px 12px;font-size:12px;" onclick="state.cbFormTab='cust';renderMain()">👥 Khách hàng</button>
-                <button type="button" class="btn btn-sm ${cbTab==='sup'?'btn-primary':'btn-outline'}" style="border:none;padding:5px 12px;font-size:12px;" onclick="state.cbFormTab='sup';renderMain()">🚚 Nhà cung cấp</button>
-                <button type="button" class="btn btn-sm ${cbTab==='internal'?'btn-primary':'btn-outline'}" style="border:none;padding:5px 12px;font-size:12px;" onclick="state.cbFormTab='internal';renderMain()">🚛 Xe công ty & Nội bộ</button>
+                <button type="button" class="btn btn-sm ${cbTab==='cust'?'btn-primary':'btn-outline'}" style="border:none;padding:5px 12px;font-size:12px;" onclick="state.cbFormTab='cust';renderMain()">Khách hàng</button>
+                <button type="button" class="btn btn-sm ${cbTab==='sup'?'btn-primary':'btn-outline'}" style="border:none;padding:5px 12px;font-size:12px;" onclick="state.cbFormTab='sup';renderMain()">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp</button>
+                <button type="button" class="btn btn-sm ${cbTab==='internal'?'btn-primary':'btn-outline'}" style="border:none;padding:5px 12px;font-size:12px;" onclick="state.cbFormTab='internal';renderMain()">Xe công ty & Nội bộ</button>
               </div>
             </div>
             <div class="form-grid">
@@ -1815,8 +1817,8 @@
                 <div>
                   <label class="form-label">Loại phiếu</label>
                   <select id="cb-type" class="select">
-                    <option value="in" ${cbTab==='cust'?'selected':''}>📥 Phiếu Thu (+)</option>
-                    <option value="out" ${cbTab!=='cust'?'selected':''}>📤 Phiếu Chi (-)</option>
+                    <option value="in" ${cbTab==='cust'?'selected':''}>Phiếu Thu (+)</option>
+                    <option value="out" ${cbTab!=='cust'?'selected':''}>Phiếu Chi (-)</option>
                   </select>
                 </div>
                 <div>
@@ -1848,7 +1850,7 @@
               ` : cbTab === 'sup' ? `
                 <div class="form-2">
                   <div>
-                    <label class="form-label">Nhà cung cấp (Tự động trừ công nợ)</label>
+                    <label class="form-label">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp (Tự động trừ công nợ)</label>
                     <input id="cb-sup" list="cb-sup-list" class="input" placeholder="Chọn hoặc gõ tên NCC..." />
                     <datalist id="cb-sup-list">${sups.map(s => `<option value="${s.name}"></option>`).join('')}</datalist>
                   </div>
@@ -1908,7 +1910,7 @@
 
           <div class="card">
             <div class="card-header" style="flex-wrap:wrap; gap:8px;">
-              <span class="card-title">💰 Lịch sử Sổ quỹ (Thu: <span style="color:var(--emerald)">+${fmtVND(totalIn)}</span> • Chi: <span style="color:var(--rose)">-${fmtVND(totalOut)}</span>)</span>
+              <span class="card-title">Lịch sử Sổ quỹ (Thu: <span style="color:var(--emerald)">+${fmtVND(totalIn)}</span> • Chi: <span style="color:var(--rose)">-${fmtVND(totalOut)}</span>)</span>
               <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
                 <input id="cb-search-input" class="input" style="width:180px;" value="${state.cbSearch || ''}" oninput="state.cbSearch=this.value;renderKeepFocus('cb-search-input')" placeholder="Tìm KH, NCC, nội dung..." />
                 <select class="select" style="width:auto;" onchange="state.cbStaffFilter=this.value;renderMain()">
@@ -1919,8 +1921,8 @@
                 </select>
                 <select class="select" style="width:auto;" onchange="state.cbTypeFilter=this.value;renderMain()">
                   <option value="all" ${(state.cbTypeFilter||'all')==='all'?'selected':''}>Tất cả Thu/Chi</option>
-                  <option value="in" ${state.cbTypeFilter==='in'?'selected':''}>📥 Chỉ Phiếu Thu</option>
-                  <option value="out" ${state.cbTypeFilter==='out'?'selected':''}>📤 Chỉ Phiếu Chi</option>
+                  <option value="in" ${state.cbTypeFilter==='in'?'selected':''}>Chỉ Phiếu Thu</option>
+                  <option value="out" ${state.cbTypeFilter==='out'?'selected':''}>Chỉ Phiếu Chi</option>
                 </select>
                 <select class="select" style="width:auto;" onchange="state.cbCatFilter=this.value;renderMain()">
                   <option value="all" ${catFilter==='all'?'selected':''}>Tất cả hạng mục</option>
@@ -1949,7 +1951,7 @@
                     return filtered.map(c => `
                     <tr>
                       <td style="white-space:nowrap;">${fmtDateVN(c.date)}</td>
-                      <td><span class="badge" style="background:${c.type==='in'?'#dcfce7;color:#15803d':'#fee2e2;color:#b91c1c'};">${c.type==='in'?'📥 Thu':'📤 Chi'}</span></td>
+                      <td><span class="badge" style="background:${c.type==='in'?'#dcfce7;color:#15803d':'#fee2e2;color:#b91c1c'};">${c.type==='in'?'Thu':'Chi'}</span></td>
                       <td>${c.staff || ''}</td>
                       <td><span class="badge badge-hq">${c.category || 'Công ty'}</span></td>
                       <td><strong>${c.content || ''}</strong></td>
@@ -2131,7 +2133,7 @@
       el.innerHTML = `
         <div class="container">
           <div class="card">
-            <div class="card-header"><span class="card-title">➕ Thêm tài khoản mới</span></div>
+            <div class="card-header"><span class="card-title">Thêm tài khoản mới</span></div>
             <div class="form-2">
               <div><label class="form-label">Tên đăng nhập (viết liền)</label><input id="new-u-user" class="input" placeholder="VD: ketoan1" /></div>
               <div><label class="form-label">Họ tên / Chức vụ</label><input id="new-u-name" class="input" placeholder="VD: Lan (Kế toán)" /></div>
@@ -2149,7 +2151,7 @@
           </div>
 
           <div class="card">
-            <div class="card-header"><span class="card-title">🔐 Bảng Phân Quyền Chi Tiết Từng Người</span></div>
+            <div class="card-header"><span class="card-title">Bảng Phân Quyền Chi Tiết Từng Người</span></div>
             <div class="table-scroll">
               <table>
                 <thead>
@@ -2246,7 +2248,7 @@
       }
       Notification.requestPermission().then(perm => {
         if (perm === 'granted') {
-          document.getElementById('notif-btn').textContent = '🔔 Đã bật thông báo';
+          document.getElementById('notif-btn').textContent = 'Đã bật thông báo';
           new Notification('Khởi An VLXD Pro', { body: 'Bạn sẽ nhận được thông báo & âm báo khi có thao tác mới!' });
         } else {
           showToast('Bạn đã từ chối quyền thông báo trình duyệt.');
@@ -2275,7 +2277,7 @@
         <div class="container">
           <div class="card">
             <div class="card-header">
-              <span class="card-title">🛡️ Nhật Ký Kiểm Toán Hệ Thống (Chỉ Admin xem, không thể xóa)</span>
+              <span class="card-title">Nhật Ký Kiểm Toán Hệ Thống (Chỉ Admin xem, không thể xóa)</span>
               <span style="font-size:12px; color:var(--muted);">${logs.length} bản ghi</span>
             </div>
             <div class="table-scroll">
@@ -2423,7 +2425,7 @@
           </div>
 
           <div class="card">
-            <div class="card-header"><span class="card-title">📝 Danh sách Báo Giá & Hợp Đồng (${list.length})</span></div>
+            <div class="card-header"><span class="card-title">Danh sách Báo Giá & Hợp Đồng (${list.length})</span></div>
             <div class="table-scroll">
               <table>
                 <thead><tr><th>Mã</th><th>Loại</th><th>Khách hàng & Công trình</th><th class="text-right">Tổng tiền cọc</th><th class="text-right">Cọc còn lại</th><th class="text-right">Xuất & Chia sẻ</th></tr></thead>
@@ -2444,7 +2446,7 @@
                         <td class="text-right">${fmtVND(totalDep)}</td>
                         <td class="text-right" style="font-weight:700;color:var(--emerald)">${fmtVND(Math.max(0, totalDep - usedDep))}</td>
                         <td class="text-right" style="white-space:nowrap;" onclick="event.stopPropagation()">
-                          ${c.type==='quote' ? `<button class="btn btn-primary btn-sm" onclick="convertQuoteToContract('${c.id}')">✓ Chốt HĐ</button>` : ''}
+                          ${c.type==='quote' ? `<button class="btn btn-primary btn-sm" onclick="convertQuoteToContract('${c.id}')">Chốt HĐ</button>` : ''}
                           <button class="btn btn-outline btn-sm" onclick="openContractDetailModal('${c.id}')">Chi tiết</button>
                           <button class="btn btn-outline btn-sm" style="color:var(--rose)" onclick="deleteContractById('${c.id}')">Xóa</button>
                         </td>
@@ -2461,7 +2463,7 @@
         <div id="ct-modal" class="modal-backdrop">
           <div class="modal-box" style="max-width:780px;">
             <div class="card-header">
-              <span class="card-title">📝 Tạo Báo Giá / Hợp Đồng Giữ Giá</span>
+              <span class="card-title">Tạo Báo Giá / Hợp Đồng Giữ Giá</span>
               <button class="btn btn-outline btn-sm" onclick="document.getElementById('ct-modal').classList.remove('open')">✕</button>
             </div>
             <div class="form-2" style="margin-bottom:12px;">
@@ -2649,11 +2651,11 @@
       const usedDep = c.items.reduce((s, it) => s + (it.depositUsed || 0), 0) + (c.commonDepositUsed || 0);
       document.getElementById('print-area').innerHTML = `
         <div class="no-print" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid var(--border);">
-          <button class="btn btn-outline btn-sm" onclick="exportDocPNG('${c.id}')">🖼️ Tải Ảnh</button>
-          <button class="btn btn-outline btn-sm" onclick="exportDocExcel('${c.id}')">📊 Xuất Excel</button>
-          <button class="btn btn-emerald btn-sm" onclick="window.print()">📄 In / Lưu PDF</button>
-          <button class="btn btn-outline btn-sm" onclick="document.getElementById('invoice-modal').classList.remove('open'); cloneContract('${c.id}')">📋 Nhân bản</button>
-          <button class="btn btn-primary btn-sm" onclick="document.getElementById('invoice-modal').classList.remove('open'); openEditContractModal('${c.id}')">✏️ Sửa</button>
+          <button class="btn btn-outline btn-sm" onclick="exportDocPNG('${c.id}')">Tải Ảnh</button>
+          <button class="btn btn-outline btn-sm" onclick="exportDocExcel('${c.id}')">Xuất Excel</button>
+          <button class="btn btn-emerald btn-sm" onclick="window.print()">${ico14('<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>')}In / Lưu PDF</button>
+          <button class="btn btn-outline btn-sm" onclick="document.getElementById('invoice-modal').classList.remove('open'); cloneContract('${c.id}')">Nhân bản</button>
+          <button class="btn btn-primary btn-sm" onclick="document.getElementById('invoice-modal').classList.remove('open'); openEditContractModal('${c.id}')">Sửa</button>
         </div>
         <div style="border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:12px;">
           <div style="font-weight:800; font-size:16px;">CÔNG TY CỔ PHẦN XÂY DỰNG KHỞI AN</div>
@@ -2829,9 +2831,9 @@
                 </select>
                 <select class="select" style="width:auto;" onchange="state.khStatusFilter=this.value; renderMain()">
                   <option value="all" ${stFilter==='all'?'selected':''}>Tất cả trạng thái</option>
-                  <option value="Đang thi công" ${stFilter==='Đang thi công'?'selected':''}>🏗️ Đang thi công</option>
-                  <option value="Hoàn thành" ${stFilter==='Hoàn thành'?'selected':''}>✅ Hoàn thành</option>
-                  <option value="debt" ${stFilter==='debt'?'selected':''}>⚠️ Đang còn nợ</option>
+                  <option value="Đang thi công" ${stFilter==='Đang thi công'?'selected':''}>Đang thi công</option>
+                  <option value="Hoàn thành" ${stFilter==='Hoàn thành'?'selected':''}>Hoàn thành</option>
+                  <option value="debt" ${stFilter==='debt'?'selected':''}>Đang còn nợ</option>
                 </select>
                 <select class="select" style="width:auto;" onchange="state.khYearFilter=this.value; renderMain()">
                   <option value="all" ${yrFilter==='all'?'selected':''}>Tất cả năm</option>
@@ -2841,15 +2843,15 @@
                 <span style="font-size:11px;color:var(--muted);font-weight:600;">Đến:</span><input type="date" class="input" style="width:auto;" value="${khTo}" onchange="state.khTo=this.value;renderMain()" />
               </div>
               <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                <button class="btn btn-outline" onclick="document.getElementById('kh-cols-modal').classList.add('open')">👁️ Tùy chọn cột</button>
-                <button class="btn btn-outline" onclick="openGroupManagerModal()">⚙️ Nhóm KH</button>
+                <button class="btn btn-outline" onclick="document.getElementById('kh-cols-modal').classList.add('open')">Tùy chọn cột</button>
+                <button class="btn btn-outline" onclick="openGroupManagerModal()">Nhóm KH</button>
                 <button class="btn btn-primary" onclick="openAddCustomerModal()">+ Thêm khách hàng</button>
               </div>
             </div>
           </div>
 
           <div class="card">
-            <div class="card-header"><span class="card-title">👥 Danh Sách Khách Hàng (${filtered.length})</span></div>
+            <div class="card-header"><span class="card-title">Danh Sách Khách Hàng (${filtered.length})</span></div>
             <div class="table-scroll">
               <table>
                 <thead>
@@ -2882,8 +2884,8 @@
                       ${cols.project ? `<td>${k.project || '—'}</td>` : ''}
                       ${cols.year ? `<td class="text-center">${k.year}</td>` : ''}
                       <td class="text-center">
-                        <button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px;${k.status==='Hoàn thành'?'background:#dcfce7;color:#15803d;border:1px solid #86efac;':'background:#fef3c7;color:#b45309;border:1px solid #fcd34d;'}" onclick="const c=state.data.customers.find(x=>x.id==='${k.id}');if(c){c.status=(c.status==='Hoàn thành'?'Đang thi công':'Hoàn thành');saveData();renderMain();}">${k.status==='Hoàn thành'?'✅ Hoàn thành':'🏗️ Đang thi công'}</button>
-                        ${k.status==='Hoàn thành' && k.debt > 0 ? '<div style="font-size:10px;color:var(--rose);font-weight:700;margin-top:2px;">⚠️ Nợ đọng</div>' : ''}
+                        <button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px;${k.status==='Hoàn thành'?'background:#dcfce7;color:#15803d;border:1px solid #86efac;':'background:#fef3c7;color:#b45309;border:1px solid #fcd34d;'}" onclick="const c=state.data.customers.find(x=>x.id==='${k.id}');if(c){c.status=(c.status==='Hoàn thành'?'Đang thi công':'Hoàn thành');saveData();renderMain();}">${k.status==='Hoàn thành'?'Hoàn thành':'Đang thi công'}</button>
+                        ${k.status==='Hoàn thành' && k.debt > 0 ? '<div style="font-size:10px;color:var(--rose);font-weight:700;margin-top:2px;">Nợ đọng</div>' : ''}
                       </td>
                       ${cols.revenue !== false ? `<td class="text-right" style="font-weight:600;color:var(--blue)">${fmtVND(k.rev)}</td>` : ''}
                       ${cols.paid !== false ? `<td class="text-right" style="font-weight:600;color:var(--emerald)">${fmtVND(k.paid)}</td>` : ''}
@@ -2901,7 +2903,7 @@
         <div id="kh-cols-modal" class="modal-backdrop">
           <div class="modal-box" style="max-width:360px;">
             <div class="card-header">
-              <span class="card-title">👁️ Tùy chọn cột hiển thị</span>
+              <span class="card-title">Tùy chọn cột hiển thị</span>
               <button class="btn btn-outline btn-sm" onclick="document.getElementById('kh-cols-modal').classList.remove('open')">✕</button>
             </div>
             <div style="display:flex; flex-direction:column; gap:10px;">
@@ -2922,7 +2924,7 @@
         <div id="cg-modal" class="modal-backdrop">
           <div class="modal-box" style="max-width:440px;">
             <div class="card-header">
-              <span class="card-title">⚙️ Quản lý Nhóm Khách Hàng</span>
+              <span class="card-title">Quản lý Nhóm Khách Hàng</span>
               <button class="btn btn-outline btn-sm" onclick="document.getElementById('cg-modal').classList.remove('open')">✕</button>
             </div>
             <div style="display:flex; gap:8px; margin-bottom:14px;">
@@ -2944,7 +2946,7 @@
         <div id="add-kh-modal" class="modal-backdrop">
           <div class="modal-box" style="max-width:580px;">
             <div class="card-header">
-              <span class="card-title">➕ Thêm Khách Hàng & Công Trình</span>
+              <span class="card-title">Thêm Khách Hàng & Công Trình</span>
               <button class="btn btn-outline btn-sm" onclick="document.getElementById('add-kh-modal').classList.remove('open')">✕</button>
             </div>
             <div class="form-2">
@@ -3069,9 +3071,9 @@
           <!-- 3 Sub-tabs của Hàng hoá -->
           <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
             <div style="display:inline-flex; background:#e2e8f0; padding:4px; border-radius:10px; gap:4px;">
-              <button class="btn btn-sm ${state.hhSubTab==='list'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.hhSubTab='list';renderMain()">📋 Danh sách hàng hoá</button>
+              <button class="btn btn-sm ${state.hhSubTab==='list'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.hhSubTab='list';renderMain()">${ico14('<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>')}Danh sách hàng hoá</button>
               <button class="btn btn-sm ${state.hhSubTab==='pricing'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.hhSubTab='pricing';renderMain()">💲 Thiết lập giá</button>
-              <button class="btn btn-sm ${state.hhSubTab==='stockcheck'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.hhSubTab='stockcheck';renderMain()">🔍 Kiểm kho</button>
+              <button class="btn btn-sm ${state.hhSubTab==='stockcheck'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.hhSubTab='stockcheck';renderMain()">${ico14('<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>')}Kiểm kho</button>
             </div>
             ${state.hhSubTab==='list' ? `<button class="btn btn-primary" onclick="document.getElementById('add-prod-modal').classList.add('open')">+ Thêm hàng hoá</button>` : ''}
           </div>
@@ -3089,7 +3091,7 @@
 
           ${state.hhSubTab === 'list' ? `
             <div class="card">
-              <div class="card-header"><span class="card-title">📋 Danh Sách Hàng Hoá (${filtered.length} mặt hàng)</span></div>
+              <div class="card-header"><span class="card-title">Danh Sách Hàng Hoá (${filtered.length} mặt hàng)</span></div>
               <div class="table-scroll">
                 <table>
                   <thead><tr><th>Mã hàng</th><th>Tên hàng hoá</th><th>Nhóm hàng</th><th class="text-right">Giá nhập (theo ĐT)</th><th class="text-right">Giá bán thị trường</th><th class="text-right">Tồn kho</th><th class="text-right">Thao tác</th></tr></thead>
@@ -3148,8 +3150,8 @@
           ` : `
             <div class="card">
               <div class="card-header">
-                <span class="card-title">🔍 Kiểm Kho Thực Tế (${state.branch==='cn'?'Chi nhánh':'Trụ sở chính'})</span>
-                <button class="btn btn-emerald btn-sm" onclick="applyStockCheck()">✓ Cân bằng kho theo thực tế</button>
+                <span class="card-title">Kiểm Kho Thực Tế (${state.branch==='cn'?'Chi nhánh':'Trụ sở chính'})</span>
+                <button class="btn btn-emerald btn-sm" onclick="applyStockCheck()">Cân bằng kho theo thực tế</button>
               </div>
               <div class="table-scroll">
                 <table>
@@ -3180,7 +3182,7 @@
         <div id="add-prod-modal" class="modal-backdrop">
           <div class="modal-box" style="max-width:520px;">
             <div class="card-header">
-              <span class="card-title" id="prod-modal-title">➕ Thêm Hàng Hoá Mới</span>
+              <span class="card-title" id="prod-modal-title">Thêm Hàng Hoá Mới</span>
               <button class="btn btn-outline btn-sm" onclick="document.getElementById('add-prod-modal').classList.remove('open')">✕</button>
             </div>
             <input type="hidden" id="np-id" value="" />
@@ -3265,7 +3267,7 @@
     function openEditProdModal(id) {
       const p = state.data.products.find(x => x.id === id);
       if (!p) return;
-      document.getElementById('prod-modal-title').textContent = `✏️ Sửa Sản Phẩm (${p.code})`;
+      document.getElementById('prod-modal-title').textContent = `Sửa Sản Phẩm (${p.code})`;
       document.getElementById('np-id').value = p.id;
       document.getElementById('np-name').value = p.name;
       document.getElementById('np-unit').value = p.unit;
@@ -3279,7 +3281,7 @@
     let _pendingDeleteFn = null;
     function askConfirmDelete(msg, fn, title, btnText) {
       _pendingDeleteFn = fn;
-      document.getElementById('confirm-modal-title').textContent = title || '⚠️ Xác nhận xóa';
+      document.getElementById('confirm-modal-title').textContent = title || 'Xác nhận xóa';
       document.getElementById('confirm-modal-btn').textContent = btnText || 'Xác nhận xóa';
       document.getElementById('confirm-delete-msg').textContent = msg;
       document.getElementById('confirm-delete-modal').classList.add('open');
@@ -3395,8 +3397,8 @@
           <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
             <div style="display:inline-flex; background:#e2e8f0; padding:4px; border-radius:10px; gap:4px;">
               <button class="btn btn-sm ${state.mhSubTab==='suppliers'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.mhSubTab='suppliers';renderMain()">🏢 Nhà cung cấp (${filteredSuppliers.length})</button>
-              <button class="btn btn-sm ${state.mhSubTab==='import'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.mhSubTab='import';renderMain()">📥 Nhập hàng</button>
-              <button class="btn btn-sm ${state.mhSubTab==='return'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.mhSubTab='return';renderMain()">↩️ Trả nhập hàng</button>
+              <button class="btn btn-sm ${state.mhSubTab==='import'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.mhSubTab='import';renderMain()">${ico14('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>')}Nhập hàng</button>
+              <button class="btn btn-sm ${state.mhSubTab==='return'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.mhSubTab='return';renderMain()">${ico14('<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>')}Trả nhập hàng</button>
             </div>
             ${state.mhSubTab==='suppliers' ? `<button class="btn btn-primary" onclick="openAddNccModal()">+ Thêm Nhà cung cấp</button>` : ''}
           </div>
@@ -3441,7 +3443,7 @@
             </div>
           ` : `
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-              <button type="button" class="btn btn-outline btn-sm" onclick="state.hideImpForm=!state.hideImpForm;renderMain()">${state.hideImpForm ? '📥 Mở Form Nhập / Trả hàng' : '🔽 Thu gọn Form Nhập hàng (Xem toàn bộ Lịch sử)'}</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="state.hideImpForm=!state.hideImpForm;renderMain()">${state.hideImpForm ? 'Mở Form Nhập / Trả hàng' : 'Thu gọn Form Nhập hàng (Xem toàn bộ Lịch sử)'}</button>
             </div>
             ${state.hideImpForm ? '' : `
             <div class="grid-2">
@@ -3451,7 +3453,7 @@
                 <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:10px;">
                   ${['all', ...Array.from(new Set(state.data.products.map(p => p.category || 'Khác')))].map(cat => {
                     const active = (state.impCatFilter || 'all') === cat;
-                    return `<button type="button" onclick="state.impCatFilter='${cat}';state.impProdSearch='';renderMain()" style="padding:4px 9px; font-size:11px; border-radius:99px; cursor:pointer; border:1px solid ${active ? 'var(--primary)' : 'var(--border)'}; background:${active ? 'var(--primary)' : '#f8fafc'}; color:${active ? '#fff' : '#334155'}; font-weight:${active ? '700' : '500'};">${cat === 'all' ? '⭐ Bán chạy' : cat}</button>`;
+                    return `<button type="button" onclick="state.impCatFilter='${cat}';state.impProdSearch='';renderMain()" style="padding:4px 9px; font-size:11px; border-radius:99px; cursor:pointer; border:1px solid ${active ? 'var(--primary)' : 'var(--border)'}; background:${active ? 'var(--primary)' : '#f8fafc'}; color:${active ? '#fff' : '#334155'}; font-weight:${active ? '700' : '500'};">${cat === 'all' ? 'Bán chạy' : cat}</button>`;
                   }).join('')}
                 </div>
                 ${(() => {
@@ -3477,7 +3479,7 @@
                   <span class="card-title">${state.mhSubTab==='import'?'2. Chi tiết Phiếu Nhập Hàng':'2. Chi tiết Phiếu Trả Nhập Hàng'}</span>
                 </div>
                 <div class="form-2" style="margin-bottom:12px;">
-                  <div><label class="form-label">Nhà cung cấp</label><select id="imp-sup" class="select">${suppliers.map(s => `<option value="${s.name}">${s.name}</option>`).join('')}</select></div>
+                  <div><label class="form-label">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp</label><select id="imp-sup" class="select">${suppliers.map(s => `<option value="${s.name}">${s.name}</option>`).join('')}</select></div>
                   <div><label class="form-label">Cơ sở</label><select id="imp-branch" class="select"><option value="hq">Trụ sở chính (Tuấn)</option><option value="cn">Chi nhánh (Thắng)</option></select></div>
                 </div>
                 <div class="table-scroll" style="border:1px solid var(--border);border-radius:8px;margin-bottom:12px;">
@@ -3501,15 +3503,15 @@
                 <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
                   <div><strong>Tổng cộng: <span id="imp-draft-total" style="color:var(--blue);font-size:16px;">${fmtVND(draftTotal)}</span></strong></div>
                   ${state.mhSubTab==='import'
-                    ? `<div style="display:flex;gap:8px;align-items:center;"><input id="imp-paid" type="text" inputmode="numeric" class="input" style="width:140px;" placeholder="Đã trả ngay (₫)" value="0" oninput="formatMoneyEl(this)" /><button class="btn btn-emerald" onclick="submitMultiPurchase('import')">✓ Lưu Phiếu Nhập</button></div>`
-                    : `<button class="btn btn-rose" onclick="submitMultiPurchase('return')">✓ Xác nhận Trả Hàng</button>`}
+                    ? `<div style="display:flex;gap:8px;align-items:center;"><input id="imp-paid" type="text" inputmode="numeric" class="input" style="width:140px;" placeholder="Đã trả ngay (₫)" value="0" oninput="formatMoneyEl(this)" /><button class="btn btn-emerald" onclick="submitMultiPurchase('import')">Lưu Phiếu Nhập</button></div>`
+                    : `<button class="btn btn-rose" onclick="submitMultiPurchase('return')">Xác nhận Trả Hàng</button>`}
                 </div>
               </div>
             </div>
             `}
             <div class="card">
               <div class="card-header" style="flex-wrap:wrap; gap:8px;">
-                <span class="card-title">📜 Lịch sử Nhập / Trả hàng (${(state.data.purchases||[]).length})</span>
+                <span class="card-title">Lịch sử Nhập / Trả hàng (${(state.data.purchases||[]).length})</span>
                 <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                   <input id="pur-search-input" class="input" style="width:170px;" value="${state.purSearch || ''}" oninput="state.purSearch=this.value;renderKeepFocus('pur-search-input')" placeholder="Tìm mã, NCC, hàng..." />
                   <select class="select" style="width:auto;" onchange="state.purSupFilter=this.value;renderMain()">
@@ -3521,7 +3523,7 @@
                   ${(() => {
                     const pList = (state.data.purchases || []).filter(p => state.branch === 'all' || p.branch === state.branch);
                     const mpCount = pList.filter(p => (p.items||[]).some(it => (it.price||0) <= 0)).length;
-                    return `<button class="btn btn-sm ${state.purMissingPriceOnly?'btn-primary':'btn-outline'}" style="${state.purMissingPriceOnly?'background:#d97706;border-color:#d97706;':'color:#b45309;border-color:#fcd34d;background:#fffbeb;'}" onclick="state.purMissingPriceOnly=!state.purMissingPriceOnly;renderMain()">⚠️ Chờ bổ sung giá (${mpCount})</button>`;
+                    return `<button class="btn btn-sm ${state.purMissingPriceOnly?'btn-primary':'btn-outline'}" style="${state.purMissingPriceOnly?'background:#d97706;border-color:#d97706;':'color:#b45309;border-color:#fcd34d;background:#fffbeb;'}" onclick="state.purMissingPriceOnly=!state.purMissingPriceOnly;renderMain()">Chờ bổ sung giá (${mpCount})</button>`;
                   })()}
                 </div>
               </div>
@@ -3547,7 +3549,7 @@
                         const hasZero = (p.items||[]).some(it => (it.price||0) <= 0);
                         const debt = (p.total || 0) - (p.paid || 0);
                         return `<tr>
-                          <td style="font-family:monospace;font-weight:600;color:${p.type==='return'?'var(--rose)':'var(--blue)'};">${p.code}${p.type==='return'?' <span style="font-size:10px;background:#fee2e2;color:#b91c1c;padding:1px 5px;border-radius:4px;">Trả NCC</span>':''}${hasZero?' <span style="font-size:10px;background:#fef3c7;color:#b45309;padding:1px 5px;border-radius:4px;font-weight:700;">⚠️ Chưa có giá</span>':''}</td>
+                          <td style="font-family:monospace;font-weight:600;color:${p.type==='return'?'var(--rose)':'var(--blue)'};">${p.code}${p.type==='return'?' <span style="font-size:10px;background:#fee2e2;color:#b91c1c;padding:1px 5px;border-radius:4px;">Trả NCC</span>':''}${hasZero?'<span style="font-size:10px;background:#fef3c7;color:#b45309;padding:1px 5px;border-radius:4px;font-weight:700;">Chưa có giá</span>':''}</td>
                           <td style="white-space:nowrap;">${fmtDateVN(p.date)}</td>
                           <td><strong>${p.supplier}</strong><div style="font-size:11px;color:#334155;margin-top:2px;">${(p.items||[]).map(i=>`${i.name || 'SP'} (<b>${i.qty}</b> × ${fmtVND(i.price)})`).join(', ')}</div></td>
                           <td class="text-right" style="font-weight:600;color:var(--blue)">${fmtVND(p.total || 0)}</td>
@@ -3569,14 +3571,14 @@
 
         <div id="add-ncc-modal" class="modal-backdrop">
           <div class="modal-box" style="max-width:460px;">
-            <div class="card-header"><span class="card-title" id="ncc-modal-title">➕ Thêm Nhà Cung Cấp Mới</span><button class="btn btn-outline btn-sm" onclick="document.getElementById('add-ncc-modal').classList.remove('open')">✕</button></div>
+            <div class="card-header"><span class="card-title" id="ncc-modal-title">Thêm Nhà Cung Cấp Mới</span><button class="btn btn-outline btn-sm" onclick="document.getElementById('add-ncc-modal').classList.remove('open')">✕</button></div>
             <input type="hidden" id="ncc-id" value="" />
             <div class="form-grid">
               <div><label class="form-label">Mã NCC (Tự động)</label><input id="ncc-code-disp" class="input" value="${generateUniqueCode('NCC', state.data.suppliers)}" readonly style="background:#f8fafc;font-weight:600;" /></div>
               <div><label class="form-label">Tên nhà cung cấp <span style="color:var(--rose)">*</span></label><input id="ncc-name" class="input" placeholder="VD: Công ty Thép Hòa Phát" /></div>
               <div class="form-2">
                 <div>
-                  <label class="form-label">Nhóm NCC <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px;font-size:10px;margin-left:4px;" onclick="openSupGroupModal()">⚙️ Sửa / Thêm nhóm</button></label>
+                  <label class="form-label">Nhóm NCC <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px;font-size:10px;margin-left:4px;" onclick="openSupGroupModal()">Sửa / Thêm nhóm</button></label>
                   <select id="ncc-group" class="select">
                     ${(state.data.supplierGroups || ['Nhà máy', 'Đại lý cấp 1', 'Bãi vật liệu', 'Vận tải', 'Vận tải / Thuê ngoài', 'Khác']).map(g => `<option value="${g}">${g}</option>`).join('')}
                   </select>
@@ -3592,7 +3594,7 @@
         </div>
         <div id="ncc-group-modal" class="modal-backdrop">
           <div class="modal-box" style="max-width:420px;">
-            <div class="card-header"><span class="card-title">⚙️ Quản lý Nhóm Nhà Cung Cấp</span><button class="btn btn-outline btn-sm" onclick="document.getElementById('ncc-group-modal').classList.remove('open')">✕</button></div>
+            <div class="card-header"><span class="card-title">Quản lý Nhóm Nhà Cung Cấp</span><button class="btn btn-outline btn-sm" onclick="document.getElementById('ncc-group-modal').classList.remove('open')">✕</button></div>
             <div style="display:flex; gap:6px; margin-bottom:12px;">
               <input id="new-sup-group-name" class="input" placeholder="Tên nhóm NCC mới..." />
               <button class="btn btn-primary btn-sm" onclick="addSupGroup()">+ Thêm</button>
@@ -3634,7 +3636,7 @@
     }
 
     function openAddNccModal() {
-      document.getElementById('ncc-modal-title').textContent = '➕ Thêm Nhà Cung Cấp Mới';
+      document.getElementById('ncc-modal-title').textContent = 'Thêm Nhà Cung Cấp Mới';
       document.getElementById('ncc-id').value = '';
       document.getElementById('ncc-code-disp').value = generateUniqueCode('NCC', state.data.suppliers);
       document.getElementById('ncc-name').value = '';
@@ -3646,7 +3648,7 @@
     function openEditNccModal(id) {
       const s = state.data.suppliers.find(x => x.id === id);
       if (!s) return;
-      document.getElementById('ncc-modal-title').textContent = `✏️ Sửa Nhà Cung Cấp (${s.code})`;
+      document.getElementById('ncc-modal-title').textContent = `Sửa Nhà Cung Cấp (${s.code})`;
       document.getElementById('ncc-id').value = s.id;
       document.getElementById('ncc-code-disp').value = s.code;
       document.getElementById('ncc-name').value = s.name;
@@ -3876,9 +3878,9 @@
         <div class="container">
           <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
             <div style="display:inline-flex; background:#e2e8f0; padding:4px; border-radius:10px; gap:4px;">
-              <button class="btn btn-sm ${sub==='att'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.empSubTab='att';renderMain()">📅 Chấm công & Điểm thưởng</button>
-              <button class="btn btn-sm ${sub==='payroll'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.empSubTab='payroll';renderMain()">💰 Bảng lương & Thực lĩnh</button>
-              <button class="btn btn-sm ${sub==='list'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.empSubTab='list';renderMain()">👥 Danh sách NV (${emps.length})</button>
+              <button class="btn btn-sm ${sub==='att'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.empSubTab='att';renderMain()">Chấm công & Điểm thưởng</button>
+              <button class="btn btn-sm ${sub==='payroll'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.empSubTab='payroll';renderMain()">Bảng lương & Thực lĩnh</button>
+              <button class="btn btn-sm ${sub==='list'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.empSubTab='list';renderMain()">${ico14('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>')}Danh sách NV (${emps.length})</button>
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
               <label style="font-size:12px;font-weight:600;">Tháng:</label>
@@ -3889,10 +3891,10 @@
           ${sub === 'att' ? `
             <div class="card">
               <div class="card-header" style="flex-wrap:wrap; gap:8px;">
-                <span class="card-title">📅 Bảng Chấm Công & Điểm Thưởng (${mo}/${yr})</span>
+                <span class="card-title">Bảng Chấm Công & Điểm Thưởng (${mo}/${yr})</span>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                  <button class="btn btn-emerald btn-sm" onclick="markAllTodayAttendance('${month}')">⚡ Chấm 1 công hôm nay cho tất cả</button>
-                  <button class="btn btn-outline btn-sm" style="color:var(--rose);" onclick="unmarkAllTodayAttendance('${month}')">↩️ Bỏ chấm hôm nay</button>
+                  <button class="btn btn-emerald btn-sm" onclick="markAllTodayAttendance('${month}')">Chấm 1 công hôm nay cho tất cả</button>
+                  <button class="btn btn-outline btn-sm" style="color:var(--rose);" onclick="unmarkAllTodayAttendance('${month}')">Bỏ chấm hôm nay</button>
                 </div>
               </div>
               <div style="font-size:11px; color:var(--muted); margin-bottom:8px;">Mỗi nhân viên gồm 2 dòng: <b>Dòng trên (Công)</b> bấm để xoay vòng <code>1</code> → <code>0.5</code> → <code>0</code>; <b>Dòng dưới (Điểm)</b> nhập số chuyến/ca.</div>
@@ -3936,11 +3938,11 @@
           ` : sub === 'payroll' ? `
             <div class="card">
               <div class="card-header" style="flex-wrap:wrap; gap:8px;">
-                <span class="card-title">💰 Bảng Lương & Thực Lĩnh (${mo}/${yr})</span>
+                <span class="card-title">Bảng Lương & Thực Lĩnh (${mo}/${yr})</span>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                  <button class="btn btn-primary btn-sm" onclick="payAllSalariesToCashbook('${month}')">💸 Chốt & Chi lương vào Sổ quỹ</button>
-                  <button class="btn btn-outline btn-sm" onclick="exportPayrollExcel('${month}')">📊 Xuất Excel</button>
-                  <button class="btn btn-emerald btn-sm" onclick="window.print()">📄 In / PDF</button>
+                  <button class="btn btn-primary btn-sm" onclick="payAllSalariesToCashbook('${month}')">Chốt & Chi lương vào Sổ quỹ</button>
+                  <button class="btn btn-outline btn-sm" onclick="exportPayrollExcel('${month}')">Xuất Excel</button>
+                  <button class="btn btn-emerald btn-sm" onclick="window.print()">In / PDF</button>
                 </div>
               </div>
               <div class="table-scroll">
@@ -3978,7 +3980,7 @@
           ` : `
             <div class="card">
               <div class="card-header">
-                <span class="card-title">👥 Danh sách Nhân viên (${emps.length})</span>
+                <span class="card-title">Danh sách Nhân viên (${emps.length})</span>
                 <button class="btn btn-primary btn-sm" onclick="openEmpModal()">+ Thêm Nhân viên</button>
               </div>
               <div class="table-scroll">
@@ -4006,7 +4008,7 @@
         </div>
         <div id="emp-modal" class="modal-backdrop">
           <div class="modal-box" style="max-width:440px;">
-            <div class="card-header"><span class="card-title" id="emp-modal-title">➕ Thêm Nhân viên</span><button class="btn btn-outline btn-sm" onclick="document.getElementById('emp-modal').classList.remove('open')">✕</button></div>
+            <div class="card-header"><span class="card-title" id="emp-modal-title">Thêm Nhân viên</span><button class="btn btn-outline btn-sm" onclick="document.getElementById('emp-modal').classList.remove('open')">✕</button></div>
             <input type="hidden" id="emp-edit-id" value="" />
             <div class="form-grid">
               <div><label class="form-label">Họ và tên *</label><input id="emp-name" class="input" placeholder="VD: Tuấn KA" /></div>
@@ -4096,7 +4098,7 @@
         });
         logAudit('Chi trả lương', `Tháng ${mo}/${yr}: ${fmtVND(totalNet)}`);
         saveData(); renderMain(); showToast(`Đã ghi phiếu chi lương ${fmtVND(totalNet)} vào Sổ quỹ!`);
-      }, '💸 Xác nhận Chi Lương', '💸 Xác nhận Chi Lương');
+      }, 'Xác nhận Chi Lương', 'Xác nhận Chi Lương');
     }
 
     function toggleEmpDiligence(month, empId) {
@@ -4116,7 +4118,7 @@
     function openEmpModal(id) {
       const e = id ? (state.data.employees || []).find(x => x.id === id) : null;
       document.getElementById('emp-edit-id').value = e ? e.id : '';
-      document.getElementById('emp-modal-title').textContent = e ? '✏️ Sửa Nhân viên' : '➕ Thêm Nhân viên';
+      document.getElementById('emp-modal-title').textContent = e ? 'Sửa Nhân viên' : 'Thêm Nhân viên';
       document.getElementById('emp-name').value = e ? e.name : '';
       document.getElementById('emp-dept').value = e ? e.dept : '';
       document.getElementById('emp-base').value = new Intl.NumberFormat('vi-VN').format(e ? e.baseSalary : 0);
