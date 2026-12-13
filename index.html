@@ -308,7 +308,6 @@
       <div class="card-header no-print">
         <span class="card-title">Phiếu Giao Hàng / Hóa Đơn</span>
         <div style="display:flex; gap:8px;">
-          <button class="btn btn-emerald btn-sm" onclick="window.print()">In phiếu</button>
           <button class="btn btn-outline btn-sm" onclick="document.getElementById('invoice-modal').classList.remove('open')">Đóng</button>
         </div>
       </div>
@@ -3335,6 +3334,9 @@
       document.getElementById('ct-branch').value = c.branch;
       document.getElementById('ct-cust-input').value = c.customer;
       document.getElementById('ct-addr').value = c.address || '';
+      if (document.getElementById('ct-common-deposit')) {
+        document.getElementById('ct-common-deposit').value = c.commonDeposit ? new Intl.NumberFormat('vi-VN').format(Math.round(c.commonDeposit)) : '0';
+      }
       document.getElementById('ct-modal').classList.add('open');
     }
 
@@ -3482,7 +3484,7 @@
           <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:#ffffff;border-bottom:1px solid #cbd5e1;flex-wrap:wrap;gap:8px;">
             <strong style="font-size:15px;">Xem trước bản in ${isContract?'Hợp đồng':'Báo giá'} (Khổ A4 đứng)</strong>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-primary btn-sm" onclick="document.body.classList.add('printing-a4');window.onafterprint=()=>document.body.classList.remove('printing-a4');window.print();">In / Lưu PDF ngay</button>
+              <button class="btn btn-primary btn-sm" data-title="${(`${c.code}_${c.customer}`).replace(/[\\/:*?"<>|]/g, '_').replace(/"/g, '&quot;')}" onclick="const _t=document.title;document.title=this.dataset.title;document.body.classList.add('printing-a4');window.onafterprint=()=>{document.body.classList.remove('printing-a4');document.title=_t;};window.print();">In / Lưu PDF ngay</button>
               <button class="btn btn-outline btn-sm" onclick="document.getElementById('print-preview-modal').classList.remove('open')">Đóng</button>
             </div>
           </div>
@@ -3553,8 +3555,34 @@
     function exportDocExcel(id) {
       const c = state.data.contracts.find(x => x.id === id);
       if (!c) return;
-      let csv = '\uFEFF' + `CÔNG TY CP XÂY DỰNG KHỞI AN\n${c.type==='contract'?'HỢP ĐỒNG':'BÁO GIÁ'} (${c.code})\nKhách hàng,${c.customer}\nCông trình,${c.address || ''}\n\nTên vật liệu,ĐVT,Đơn giá chốt,Tiền đặt trước\n`;
-      c.items.forEach(it => { csv += `"${it.name}","${it.unit}",${it.price},${it.deposit}\n`; });
+      const custObj = getCustInfoForStatement(c.customer, []);
+      const totalDep = c.items.reduce((s, it) => s + (it.deposit || 0), 0) + (c.commonDeposit || 0);
+      const isContract = c.type === 'contract';
+      const now = new Date();
+      const printDateStr = `${String(now.getDate()).padStart(2,'0')}/${String(now.getMonth()+1).padStart(2,'0')}/${now.getFullYear()}`;
+      let csv = '\uFEFF';
+      csv += `"CÔNG TY CỔ PHẦN XÂY DỰNG KHỞI AN","","","",""\n`;
+      csv += `"Trụ sở: Số 15 đường Phong Hải, khu phố Hà An 5, phường Hà An, thành phố Quảng Ninh.","","","",""\n`;
+      csv += `"SĐT: 034.464.0989 - Mr. Tuấn | STK: 102873921250 - Hà Đăng Tuấn - Ngân hàng Viettinbank","","","",""\n`;
+      csv += `"SỐ:","${c.code}","","Ngày lập:","${printDateStr}"\n\n`;
+      csv += `"${isContract ? 'HỢP ĐỒNG MUA BÁN VẬT LIỆU XÂY DỰNG' : 'BẢNG BÁO GIÁ VẬT LIỆU XÂY DỰNG'}","","","",""\n`;
+      if (isContract) {
+        csv += `"BÊN BÁN:","Hà Đăng Tuấn — Công ty CP Xây dựng Khởi An","","SĐT:","034.464.0989"\n`;
+        csv += `"BÊN MUA:","${c.customer} — ${c.address || custObj.address || '—'}","","SĐT:","${custObj.phone || '—'}"\n`;
+        csv += `"Đặt cọc HĐ:",${totalDep},"","",""\n`;
+        csv += `"Hai bên thoả thuận kí kết Hợp đồng mua bán vật liệu xây dựng với các điều khoản sau:","","","",""\n`;
+        csv += `"Điều 1:","Vật liệu nhận tiền cọc sẽ được giữ đơn giá đến khi trừ hết số tiền đặt cọc, còn lại đơn giá thay đổi theo thời điểm. Đơn giá trên chưa bao gồm VAT, là đơn giá giao đến chân công trình.","","",""\n`;
+        csv += `"Điều 2:","Bên bán: Bảo đảm cung ứng đầy đủ, kịp thời vật liệu đúng đơn giá, chủng loại. Bên mua: Kiểm tra số lượng, chất lượng, đảm bảo mặt bằng vận chuyển và thanh toán đầy đủ, đúng hạn.","","",""\n`;
+        csv += `"Điều 3:","Bên mua thanh toán cho bên bán chậm nhất 2 ngày sau khi hoàn thành hạng mục (đổ bê tông móng, mái, trát, ốp lát...). Hợp đồng có hiệu lực kể từ ngày ký.","","",""\n\n`;
+      } else {
+        csv += `"Kính gửi:","${c.customer}","SĐT:","${custObj.phone || '—'}",""\n`;
+        csv += `"Công trình / Địa chỉ:","${c.address || custObj.address || '—'}","","",""\n\n`;
+      }
+      csv += `"BẢNG BÁO GIÁ VẬT LIỆU XÂY DỰNG KÈM THEO:","","","",""\n`;
+      csv += `"STT","TÊN HÀNG HOÁ","ĐVT","ĐƠN GIÁ (₫)","GIÁ TRỊ CỌC (₫)"\n`;
+      c.items.forEach((it, idx) => {
+        csv += `${idx + 1},"${it.name}","${it.unit || ''}",${it.price || 0},${it.deposit || 0}\n`;
+      });
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${c.code}_${c.customer}.csv`; a.click();
       showToast(`Đã xuất Excel ${c.code}`);
@@ -3563,31 +3591,184 @@
     function exportDocPNG(id) {
       const c = state.data.contracts.find(x => x.id === id);
       if (!c) return;
+      const custObj = getCustInfoForStatement(c.customer, []);
+      const totalDep = c.items.reduce((s, it) => s + (it.deposit || 0), 0) + (c.commonDeposit || 0);
+      const isContract = c.type === 'contract';
+      const now = new Date();
+      const printDateStr = `${String(now.getDate()).padStart(2,'0')}/${String(now.getMonth()+1).padStart(2,'0')}/${now.getFullYear()}`;
+
+      const W = 900;
+      const H = (isContract ? 760 : 540) + Math.max(1, c.items.length) * 34;
       const canvas = document.createElement('canvas');
-      canvas.width = 900; canvas.height = 460 + c.items.length * 40;
+      canvas.width = W; canvas.height = H;
       const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 24px Arial';
-      ctx.fillText('CÔNG TY CỔ PHẦN XÂY DỰNG KHỞI AN', 40, 50);
-      ctx.font = '15px Arial'; ctx.fillStyle = '#475569';
-      ctx.fillText('Số 15 Phong Hải, Quảng Yên, Quảng Ninh • ĐT: 034.464.0989', 40, 78);
-      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 20px Arial';
-      ctx.fillText(`${c.type==='contract'?'HỢP ĐỒNG CHỐT GIÁ':'BẢNG BÁO GIÁ'} - ${c.code}`, 40, 130);
-      ctx.font = '16px Arial';
-      ctx.fillText(`Khách hàng: ${c.customer}   |   Ngày: ${fmtDateVN(c.date)}`, 40, 165);
-      ctx.fillText(`Công trình: ${c.address || '—'}`, 40, 192);
-      let y = 240;
-      ctx.fillStyle = '#f1f5f9'; ctx.fillRect(40, y - 24, 820, 34);
-      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 14px Arial';
-      ctx.fillText('Tên vật liệu', 50, y); ctx.fillText('ĐVT', 380, y); ctx.fillText('SL', 460, y); ctx.fillText('Đơn giá chốt', 550, y); ctx.fillText('Đặt trước', 720, y);
-      ctx.font = '14px Arial';
-      c.items.forEach(it => {
-        y += 38;
-        ctx.fillText(it.name, 50, y); ctx.fillText(it.unit, 380, y); ctx.fillText(String(it.qty), 460, y);
-        ctx.fillText(fmtVND(it.price), 550, y); ctx.fillText(fmtVND(it.deposit), 720, y);
-      });
-      const a = document.createElement('a'); a.href = canvas.toDataURL('image/png'); a.download = `${c.code}.png`; a.click();
-      showToast(`Đã tải ảnh ${c.code}.png`);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = '#000000'; ctx.fillStyle = '#000000';
+
+      const drawWrapped = (text, x, y, maxW, lineH) => {
+        const words = text.split(' ');
+        let line = '', curY = y;
+        for (let i = 0; i < words.length; i++) {
+          const test = line ? line + ' ' + words[i] : words[i];
+          if (ctx.measureText(test).width > maxW && line) {
+            ctx.fillText(line, x, curY);
+            line = words[i];
+            curY += lineH;
+          } else line = test;
+        }
+        if (line) ctx.fillText(line, x, curY);
+        return curY + lineH;
+      };
+
+      const renderAndSave = (logoImg) => {
+        if (logoImg) ctx.drawImage(logoImg, 40, 26, 72, 70);
+        const textX = logoImg ? 126 : 40;
+        ctx.font = 'bold 18px Arial';
+        ctx.fillText('CÔNG TY CỔ PHẦN XÂY DỰNG KHỞI AN', textX, 46);
+        ctx.font = '13px Arial';
+        ctx.fillText('Trụ sở: Số 15 đường Phong Hải, khu phố Hà An 5, phường Hà An, thành phố Quảng Ninh.', textX, 66);
+        ctx.fillText('SĐT: 034.464.0989 - Mr. Tuấn  |  STK: 102873921250 - Hà Đăng Tuấn - Ngân hàng Viettinbank', textX, 85);
+
+        ctx.strokeRect(W - 165, 28, 125, 48);
+        ctx.font = 'bold 13px Arial'; ctx.textAlign = 'center';
+        ctx.fillText('SỐ:', W - 102, 48);
+        ctx.fillText(c.code, W - 102, 66);
+        ctx.textAlign = 'left';
+
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(40, 106); ctx.lineTo(W - 40, 106); ctx.stroke();
+        ctx.lineWidth = 1;
+
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 20px Arial';
+        ctx.fillText(isContract ? 'HỢP ĐỒNG MUA BÁN VẬT LIỆU XÂY DỰNG' : 'BẢNG BÁO GIÁ VẬT LIỆU XÂY DỰNG', W / 2, 138);
+        ctx.font = '13px Arial';
+        ctx.fillText(`Ngày lập: ${printDateStr}`, W / 2, 160);
+        ctx.textAlign = 'left';
+
+        let y = 186;
+        if (isContract) {
+          ctx.font = 'italic 12.5px Arial';
+          ctx.fillText('Căn cứ Bộ Luật Dân sự số 91/2015/QH13 được Quốc hội nước CHXHCN Việt Nam thông qua ngày 24/11/2015;', 40, y);
+          y += 18;
+          ctx.fillText(`Căn cứ vào nhu cầu và khả năng của hai bên. Hôm nay, ngày ${printDateStr}, chúng tôi gồm:`, 40, y);
+          y += 14;
+
+          ctx.strokeRect(40, y, W - 80, 84);
+          ctx.beginPath();
+          ctx.moveTo(40, y + 28); ctx.lineTo(W - 40, y + 28);
+          ctx.moveTo(40, y + 56); ctx.lineTo(W - 40, y + 56);
+          ctx.moveTo(160, y); ctx.lineTo(160, y + 84);
+          ctx.moveTo(W - 210, y); ctx.lineTo(W - 210, y + 56);
+          ctx.stroke();
+
+          ctx.font = 'bold 13px Arial';
+          ctx.fillText('BÊN BÁN', 50, y + 19);
+          ctx.fillText('BÊN MUA', 50, y + 47);
+          ctx.fillText('Đặt cọc HĐ', 50, y + 75);
+          ctx.font = '13px Arial';
+          ctx.fillText('Hà Đăng Tuấn — Công ty CP Xây dựng Khởi An', 170, y + 19);
+          ctx.fillText('SĐT: 034.464.0989', W - 200, y + 19);
+          ctx.fillText(`${c.customer} — ${c.address || custObj.address || '—'}`, 170, y + 47);
+          ctx.fillText(`SĐT: ${custObj.phone || '—'}`, W - 200, y + 47);
+          ctx.font = 'bold 13px Arial';
+          ctx.fillText(fmtVND(totalDep), 170, y + 75);
+          y += 104;
+
+          ctx.font = '13px Arial';
+          ctx.fillText('Hai bên thoả thuận kí kết Hợp đồng mua bán vật liệu xây dựng với các điều khoản sau:', 40, y);
+          y += 12;
+
+          const terms = [
+            ['Điều 1:', 'Vật liệu nhận tiền cọc sẽ được giữ đơn giá đến khi trừ hết số tiền đặt cọc, còn lại đơn giá thay đổi theo thời điểm. Đơn giá trên chưa bao gồm VAT, là đơn giá giao đến chân công trình.'],
+            ['Điều 2:', 'Bên bán: Bảo đảm cung ứng đầy đủ, kịp thời vật liệu đúng đơn giá, chủng loại. Bên mua: Kiểm tra số lượng, chất lượng, đảm bảo mặt bằng vận chuyển và thanh toán đầy đủ, đúng hạn.'],
+            ['Điều 3:', 'Bên mua thanh toán cho bên bán chậm nhất 2 ngày sau khi hoàn thành hạng mục (đổ bê tông móng, mái, trát, ốp lát...). Hợp đồng có hiệu lực kể từ ngày ký.']
+          ];
+          terms.forEach(([lbl, txt]) => {
+            const startY = y;
+            ctx.font = '12px Arial';
+            const nextY = drawWrapped(txt, 122, y + 18, W - 172, 16) + 4;
+            ctx.strokeRect(40, startY, W - 80, nextY - startY);
+            ctx.beginPath(); ctx.moveTo(112, startY); ctx.lineTo(112, nextY); ctx.stroke();
+            ctx.font = 'bold 12px Arial';
+            ctx.fillText(lbl, 52, startY + 18);
+            y = nextY;
+          });
+          y += 22;
+        } else {
+          ctx.strokeRect(40, y, W - 80, 54);
+          ctx.font = '13px Arial';
+          ctx.fillText(`Kính gửi: ${c.customer}${custObj.phone ? '  |  SĐT: ' + custObj.phone : ''}`, 50, y + 21);
+          ctx.fillText(`Công trình / Địa chỉ: ${c.address || custObj.address || '—'}`, 50, y + 43);
+          y += 74;
+        }
+
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 14px Arial';
+        ctx.fillText('BẢNG BÁO GIÁ VẬT LIỆU XÂY DỰNG KÈM THEO:', W / 2, y);
+        ctx.textAlign = 'left';
+        y += 10;
+
+        // Table header
+        ctx.fillStyle = '#f3f4f6'; ctx.fillRect(40, y, W - 80, 30);
+        ctx.fillStyle = '#000000'; ctx.strokeRect(40, y, W - 80, 30);
+        const cols = [40, 90, 480, 560, 710, W - 40];
+        for (let i = 1; i < cols.length - 1; i++) {
+          ctx.beginPath(); ctx.moveTo(cols[i], y); ctx.lineTo(cols[i], y + 30); ctx.stroke();
+        }
+        ctx.font = 'bold 12.5px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('STT', 65, y + 20);
+        ctx.fillText('ĐVT', 520, y + 20);
+        ctx.textAlign = 'left';
+        ctx.fillText('TÊN HÀNG HOÁ', 100, y + 20);
+        ctx.textAlign = 'right';
+        ctx.fillText('ĐƠN GIÁ (₫)', 700, y + 20);
+        ctx.fillText('GIÁ TRỊ CỌC (₫)', W - 50, y + 20);
+        ctx.textAlign = 'left';
+        y += 30;
+
+        ctx.font = '12.5px Arial';
+        c.items.forEach((it, idx) => {
+          ctx.strokeRect(40, y, W - 80, 28);
+          for (let i = 1; i < cols.length - 1; i++) {
+            ctx.beginPath(); ctx.moveTo(cols[i], y); ctx.lineTo(cols[i], y + 28); ctx.stroke();
+          }
+          ctx.textAlign = 'center';
+          ctx.fillText(String(idx + 1), 65, y + 19);
+          ctx.fillText(it.unit || '', 520, y + 19);
+          ctx.textAlign = 'left';
+          ctx.fillText(it.name, 100, y + 19);
+          ctx.textAlign = 'right';
+          ctx.fillText(fmtVND(it.price || 0), 700, y + 19);
+          ctx.fillText(it.deposit ? fmtVND(it.deposit) : '—', W - 50, y + 19);
+          ctx.textAlign = 'left';
+          y += 28;
+        });
+
+        y += 34;
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 13px Arial';
+        ctx.fillText('ĐẠI DIỆN BÊN BÁN', 220, y);
+        ctx.fillText('ĐẠI DIỆN BÊN MUA', W - 220, y);
+        ctx.font = 'italic 12px Arial';
+        ctx.fillText('(Ký, ghi rõ họ tên)', 220, y + 18);
+        ctx.fillText('(Ký, ghi rõ họ tên)', W - 220, y + 18);
+        ctx.font = 'bold 13px Arial';
+        ctx.fillText('Hà Đăng Tuấn', 220, y + 74);
+        ctx.fillText(c.customer, W - 220, y + 74);
+
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = `${c.code}_${c.customer}.png`;
+        a.click();
+        showToast(`Đã tải ảnh ${c.code}.png`);
+      };
+
+      const img = new Image();
+      img.onload = () => renderAndSave(img);
+      img.onerror = () => renderAndSave(null);
+      img.src = ORIG_LOGO_B64;
     }
 
     // ==========================================
