@@ -147,19 +147,20 @@
     /* Forms & Buttons */
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      padding: 8px 14px; border-radius: 8px; border: 1px solid transparent;
-      font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+      height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid transparent;
+      font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; box-sizing: border-box;
     }
     .btn-primary { background: var(--accent); color: #ffffff; }
     .btn-emerald { background: var(--emerald); color: #fff; }
     .btn-rose { background: var(--rose); color: #fff; }
     .btn-outline { background: #fff; color: #334155; border-color: #cbd5e1; }
-    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .btn-sm { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
 
     .input, .select {
-      width: 100%; padding: 8px 10px; font-size: 13px; border: 1px solid #cbd5e1;
-      border-radius: 8px; background: #fff; outline: none;
+      width: 100%; height: 36px; padding: 0 10px; font-size: 13px; border: 1px solid #cbd5e1;
+      border-radius: 8px; background: #fff; outline: none; box-sizing: border-box;
     }
+    textarea.input { height: auto; padding: 8px 10px; }
     .input:focus, .select:focus { border-color: var(--accent); }
     input[type=number]::-webkit-inner-spin-button,
     input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
@@ -1198,6 +1199,8 @@
         modal = document.createElement('div');
         modal.id = 'inv-consolidated-modal';
         modal.className = 'modal-backdrop';
+        modal.style.alignItems = 'flex-start';
+        modal.style.paddingTop = '3vh';
         document.body.appendChild(modal);
       }
       window._csData = { cust, activeBatches, filteredSales, contract, totalGoods, totalReturn, netTotal, totalPaid, finalDebt, cashPayments };
@@ -1213,9 +1216,15 @@
           </div>
           <div style="padding:16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;">
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#f8fafc;padding:10px 12px;border-radius:8px;">
+              <label style="font-size:12px;font-weight:700;">Nhóm KH:</label>
+              <select class="select" style="width:auto;" onchange="const grp=this.value;const sel=this.nextElementSibling.nextElementSibling;[...sel.options].forEach(o=>{const isCt=o.dataset.ct==='1';o.style.display=(grp==='all'||(grp==='contract'&&isCt)||(grp==='retail'&&!isCt))?'':'none';});">
+                <option value="all">Tất cả nhóm</option>
+                <option value="contract">Khách Hợp đồng</option>
+                <option value="retail">Khách Lẻ</option>
+              </select>
               <label style="font-size:12px;font-weight:700;">Khách hàng:</label>
               <select class="select" style="width:auto;" onchange="openConsolidatedStatementModal(this.value, [])">
-                ${custs.map(c => `<option value="${c}" ${c===cust?'selected':''}>${c}</option>`).join('')}
+                ${custs.map(c => { const hasCt = (state.data.contracts || []).some(ct => ct.customer === c); return `<option value="${c}" data-ct="${hasCt?'1':'0'}" ${c===cust?'selected':''}>${c}</option>`; }).join('')}
               </select>
               <label style="font-size:12px;font-weight:700;margin-left:8px;">Chọn Đợt:</label>
               <div style="display:flex;flex-wrap:wrap;gap:6px;">
@@ -1429,8 +1438,8 @@
           <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:#ffffff;border-bottom:1px solid #cbd5e1;flex-wrap:wrap;gap:8px;">
             <strong style="font-size:15px;">Xem trước bản in (Khổ A4 đứng — Đen trắng)</strong>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-primary btn-sm" onclick="document.body.classList.add('printing-a4');window.onafterprint=()=>document.body.classList.remove('printing-a4');window.print();">In / Lưu PDF ngay</button>
-              <button class="btn btn-outline btn-sm" onclick="const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([window._a4HtmlDoc],{type:'text/html;charset=utf-8;'}));a.download='In_A4_BangTongHopHoaDon.html';a.click();">Tải file In A4 (.html)</button>
+              <button class="btn btn-primary btn-sm" data-title="${(`BangTongHopHoaDon_${d.cust}`).replace(/[\\/:*?"<>|]/g, '_').replace(/"/g, '&quot;')}" onclick="const _t=document.title;document.title=this.dataset.title;document.body.classList.add('printing-a4');window.onafterprint=()=>{document.body.classList.remove('printing-a4');document.title=_t;};window.print();">In / Lưu PDF ngay</button>
+              <button class="btn btn-outline btn-sm" data-fname="${(`BangTongHopHoaDon_${d.cust}.html`).replace(/[\\/:*?"<>|]/g, '_').replace(/"/g, '&quot;')}" onclick="const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([window._a4HtmlDoc],{type:'text/html;charset=utf-8;'}));a.download=this.dataset.fname;a.click();">Tải file In A4 (.html)</button>
               <button class="btn btn-outline btn-sm" onclick="document.getElementById('print-preview-modal').classList.remove('open')">Đóng</button>
             </div>
           </div>
@@ -4394,10 +4403,7 @@
       }
       if (!state.data.purchases) state.data.purchases = [];
       if (!state.data.purchaseReturns) state.data.purchaseReturns = [];
-      if (!state.impDraft || state.impDraft.length === 0) {
-        const p = state.data.products[0];
-        state.impDraft = [{ productId: p.id, qty: 10, price: p.cost || 0 }];
-      }
+      if (!state.impDraft) state.impDraft = [];
 
       const q = removeAccents((state.mhSearch || '').trim());
       const suppliers = state.data.suppliers.map(sup => {
