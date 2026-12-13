@@ -1210,7 +1210,7 @@
           <div class="modal-header" style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #e2e8f0;background:#ffffff;">
             <div>
               <h3 style="margin:0;font-size:16px;">BẢNG TỔNG HỢP HOÁ ĐƠN</h3>
-              <div style="font-size:12px;color:#64748b;">Khách hàng: <strong>${cust}</strong> ${contract ? `• Hợp đồng: <strong>${contract.code || contract.name}</strong> (Cọc: ${fmtVND(contract.deposit || 0)})` : '• Giá bán: Theo giá thị trường'}</div>
+              <div style="font-size:12px;color:#64748b;">Khách hàng: <strong>${cust}</strong> ${contract ? `• Hợp đồng: <strong>${contract.code || contract.name}</strong> (Cọc: ${fmtVND((contract.items||[]).reduce((s,it)=>s+(it.deposit||0),0) + (contract.commonDeposit||0))})` : '• Giá bán: Theo giá thị trường'}</div>
             </div>
             <button class="btn btn-outline btn-sm" onclick="document.getElementById('inv-consolidated-modal').classList.remove('open')">Đóng</button>
           </div>
