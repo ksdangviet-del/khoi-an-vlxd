@@ -779,15 +779,18 @@
           </div>
 
           <div class="grid-2">
-            <div class="card">
-              <div class="card-header"><span class="card-title">Cơ cấu Chi phí Toàn Công Ty</span></div>
-              <div style="display:flex; align-items:center; gap:20px; flex-wrap:wrap;">
-                <div style="width:140px; height:140px; border-radius:50%; background:conic-gradient(${conicGrad}); flex-shrink:0;"></div>
-                <div style="display:grid; gap:6px; font-size:12px; flex:1;">
+            <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+              <div class="card-header">
+                <span class="card-title">Cơ cấu Chi phí Toàn Công Ty</span>
+                <span style="font-size:11px; color:var(--muted);">Bấm vào từng mục để xem chi tiết</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:20px; flex-wrap:wrap; flex:1;">
+                <div style="width:150px; height:150px; border-radius:50%; background:conic-gradient(${conicGrad}); flex-shrink:0; box-shadow:inset 0 0 0 1px rgba(0,0,0,0.06);"></div>
+                <div style="display:grid; gap:8px; font-size:12.5px; flex:1; min-width:200px;">
                   ${pieSlices.map(s => `
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                      <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${s.color};margin-right:6px;"></span>${s.label}</span>
-                      <strong>${fmtVND(s.val)} (${s.pct.toFixed(1)}%)</strong>
+                    <div onclick="openCostDetailModal('${s.label.replace(/'/g, "\\'")}')" style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; cursor:pointer; transition:all 0.15s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='#e2e8f0'">
+                      <span style="display:flex; align-items:center; font-weight:600; color:#0f172a;"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${s.color};margin-right:8px;flex-shrink:0;"></span>${s.label}</span>
+                      <strong style="color:#0f172a;">${fmtVND(s.val)} <span style="color:var(--muted);font-weight:500;">(${s.pct.toFixed(1)}%)</span></strong>
                     </div>
                   `).join('')}
                 </div>
@@ -1687,7 +1690,8 @@
               </div>
             </div>
           ` : `
-          <div class="grid-2">
+          <div style="display:grid; grid-template-columns: 1.35fr 1fr; gap:14px; align-items:start;">
+            <div style="display:flex; flex-direction:column; gap:12px; min-width:0;">
             <div class="card">
               <div class="card-header">
                 <span class="card-title">1. Chọn Hàng Hoá Nhanh</span>
@@ -1708,12 +1712,12 @@
                 const title = q ? `Kết quả tìm kiếm (${listToShow.length})` : (cat !== 'all' ? `Nhóm: ${cat} (${listToShow.length})` : 'Hàng bán chạy (Ghim cố định)');
                 return `
                   <div style="font-size:11px; font-weight:700; color:var(--muted); margin-bottom:6px; text-transform:uppercase;">${title}</div>
-                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; max-height:380px; overflow-y:auto; padding-right:2px;">
+                  <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; max-height:165px; overflow-y:auto; padding-right:2px;">
                     ${listToShow.length === 0 ? '<div style="grid-column:1/-1;font-size:12px;color:var(--muted);padding:12px 0;text-align:center;">Không tìm thấy mặt hàng nào.</div>' : listToShow.map(p => {
                       const stock = state.posBranch === 'hq' ? p.stockHQ : p.stockCN;
                       const price = p.retail || 0;
                       return `
-                        <button type="button" onclick="addPOS('${p.id}')" style="display:flex; flex-direction:column; justify-content:space-between; min-height:68px; text-align:left; padding:8px 10px; border:1px solid ${q || cat !== 'all' ? '#cbd5e1' : '#e2e8f0'}; border-radius:8px; background:${q ? '#fffbeb' : '#fff'}; cursor:pointer; gap:6px;">
+                        <button type="button" onclick="addPOS('${p.id}')" style="display:flex; flex-direction:column; justify-content:space-between; min-height:56px; text-align:left; padding:6px 8px; border:1px solid ${q || cat !== 'all' ? '#cbd5e1' : '#e2e8f0'}; border-radius:8px; background:${q ? '#fffbeb' : '#fff'}; cursor:pointer; gap:4px;">
                           <div style="font-weight:600; font-size:12.5px; color:#0f172a; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${p.name}</div>
                           <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:4px;">
                             <span style="font-weight:700; font-size:12px; color:var(--accent); white-space:nowrap;">${fmtVND(price)}<span style="font-weight:400; color:var(--muted); font-size:11px;">/${p.unit}</span></span>
@@ -1728,15 +1732,15 @@
             </div>
 
             <div class="card">
-              <div class="card-header" style="flex-wrap:wrap; gap:8px;">
+              <div class="card-header" style="flex-wrap:wrap; gap:8px; margin-bottom:8px;">
                 <span class="card-title">2. Thông tin đơn & Thanh toán</span>
                 <div style="display:inline-flex; background:#e2e8f0; padding:3px; border-radius:8px; gap:3px;">
                   <button type="button" class="btn btn-sm ${(state.posOrderMode||'sale')==='sale'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="savePosFormState();state.posOrderMode='sale';renderMain()">Xuất bán</button>
                   <button type="button" class="btn btn-sm ${state.posOrderMode==='return'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;${state.posOrderMode==='return'?'background:var(--rose);':''}" onclick="savePosFormState();state.posOrderMode='return';renderMain()">Khách trả hàng</button>
                 </div>
               </div>
-              ${state.posOrderMode === 'return' ? `<div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;padding:8px 10px;border-radius:8px;font-size:12px;margin-bottom:10px;font-weight:600;">Chế độ Khách trả hàng: Tự động cộng lại tồn kho & trừ công nợ cho khách.</div>` : ''}
-              <div class="form-grid">
+              ${state.posOrderMode === 'return' ? `<div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;padding:8px 10px;border-radius:8px;font-size:12px;margin-bottom:8px;font-weight:600;">Chế độ Khách trả hàng: Tự động cộng lại tồn kho & trừ công nợ cho khách.</div>` : ''}
+              <div class="form-grid" style="gap:8px;">
                 <div class="form-2">
                   <div>
                     <label class="form-label">Xuất từ cơ sở</label>
@@ -1790,6 +1794,21 @@
                     <div><label class="form-label" style="font-size:10px;">Tên lái ngoài</label><input id="pos-ext-driver-name" class="input" style="padding:4px 6px;font-size:11px;" value="${state.posForm&&state.posForm.extDriverName?state.posForm.extDriverName:''}" placeholder="VD: A. Hùng..." /></div>
                   </div>
                 ` : ''}
+                <div class="form-2">
+                  <div><label class="form-label">Chiết khấu / Làm tròn giảm (₫)</label><input id="pos-discount" type="text" inputmode="numeric" class="input" value="0" oninput="formatMoneyEl(this); const d=parseMoney(this.value); const f=Math.max(0,${subtotal}-d); document.getElementById('pos-paid').value=new Intl.NumberFormat('vi-VN').format(f);" /></div>
+                  <div>
+                    <label class="form-label">Khách trả ngay (₫)</label>
+                    <div style="display:flex; gap:6px; align-items:center;">
+                      <input id="pos-paid" type="text" inputmode="numeric" class="input" value="${(state.posForm && state.posForm.paid) ? new Intl.NumberFormat('vi-VN').format(state.posForm.paid) : '0'}" oninput="formatMoneyEl(this)" />
+                      <button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap;" onclick="const d=parseMoney(document.getElementById('pos-discount')?document.getElementById('pos-discount').value:'0'); const f=Math.max(0,${subtotal}-d); document.getElementById('pos-paid').value=new Intl.NumberFormat('vi-VN').format(f);">Trả đủ</button>
+                    </div>
+                  </div>
+                </div>
+                <button class="btn btn-primary" onclick="submitPOS()">${ico14('<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>')}${state.posOrderMode==='return'?'Xác nhận Trả hàng & Nhập lại kho':'Hoàn tất & Xuất đơn'}</button>
+              </div>
+            </div>
+            </div>
+            <div class="card" style="padding:0; overflow:hidden;">
                 <div style="border:1px solid var(--border); border-radius:8px; background:#f8fafc; overflow:hidden;">
                   <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:#f1f5f9; border-bottom:1px solid #e2e8f0; gap:6px; flex-wrap:wrap;">
                     <span style="font-size:12px; font-weight:700; color:#0f172a;">Danh sách hàng (${state.posCart.length} mã) • <span style="color:var(--accent)">${fmtVND(subtotal)}</span></span>
@@ -1798,7 +1817,7 @@
                       <button type="button" class="btn btn-primary btn-sm" style="height:26px;padding:0 10px;font-size:11px;" onclick="submitPOS()">${state.posOrderMode==='return'?'Xác nhận Trả hàng':'Hoàn tất & Xuất đơn'}</button>
                     </div>
                   </div>
-                  <div style="${state.posCartExpanded ? '' : 'max-height:300px; overflow-y:auto;'} padding:0 10px;">
+                  <div style="${state.posCartExpanded ? '' : 'max-height:68vh; overflow-y:auto;'} padding:0 10px;">
                   ${state.posCart.length === 0 ? '<div style="text-align:center;color:var(--muted);font-size:13px;padding:14px 0;">Giỏ hàng trống</div>' :
                     state.posCart.map((c, i) => {
                       const prod = state.data.products.find(x => x.id === c.productId);
@@ -1808,7 +1827,7 @@
                       return `
                       <div style="border-bottom:1px solid #e2e8f0; padding:5px 0; font-size:12.5px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:6px; flex-wrap:wrap;">
-                          <strong>${c.name} <span style="font-size:11px;color:var(--muted)">(${c.unit})</span></strong>
+                          <strong style="color:var(--accent);">${c.name} <span style="font-size:11px;color:var(--muted);font-weight:500;">(${c.unit})</span></strong>
                           <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
                             ${ctItem ? `<button type="button" class="btn btn-sm" style="height:24px;padding:0 6px;font-size:10px;${c.price===ctItem.price?'background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;font-weight:700;':'background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;'}" onclick="setPosCartPriceMode(${i}, ${ctItem.price}, true)">Giá HĐ</button>` : ''}
                             <button type="button" class="btn btn-sm" style="height:24px;padding:0 6px;font-size:10px;${c.price===(prod?prod.retail:0)?'background:#dcfce7;color:#15803d;border:1px solid #86efac;font-weight:700;':'background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;'}" onclick="setPosCartPriceMode(${i}, ${prod?prod.retail:0}, false)">Giá thị trường</button>
@@ -1849,18 +1868,6 @@
                     <span>Tổng cộng (${state.posCart.length} mã):</span><span style="color:var(--accent)">${fmtVND(subtotal)}</span>
                   </div>
                 </div>
-                <div class="form-2">
-                  <div><label class="form-label">Chiết khấu / Làm tròn giảm (₫)</label><input id="pos-discount" type="text" inputmode="numeric" class="input" value="0" oninput="formatMoneyEl(this); const d=parseMoney(this.value); const f=Math.max(0,${subtotal}-d); document.getElementById('pos-paid').value=new Intl.NumberFormat('vi-VN').format(f);" /></div>
-                  <div>
-                    <label class="form-label">Khách trả ngay (₫)</label>
-                    <div style="display:flex; gap:6px; align-items:center;">
-                      <input id="pos-paid" type="text" inputmode="numeric" class="input" value="${(state.posForm && state.posForm.paid) ? new Intl.NumberFormat('vi-VN').format(state.posForm.paid) : '0'}" oninput="formatMoneyEl(this)" />
-                      <button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap;" onclick="const d=parseMoney(document.getElementById('pos-discount')?document.getElementById('pos-discount').value:'0'); const f=Math.max(0,${subtotal}-d); document.getElementById('pos-paid').value=new Intl.NumberFormat('vi-VN').format(f);">Trả đủ</button>
-                    </div>
-                  </div>
-                </div>
-                <button class="btn btn-primary" onclick="submitPOS()">${ico14('<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>')}${state.posOrderMode==='return'?'Xác nhận Trả hàng & Nhập lại kho':'Hoàn tất & Xuất đơn'}</button>
-              </div>
             </div>
           </div>
           `}
@@ -5268,6 +5275,69 @@
     }
 
     loadData();
+    function openCostDetailModal(label) {
+      const cash = (state.data.cashbook || []).filter(t => state.branch === 'all' || t.branch === state.branch);
+      if (label === 'Giá vốn hàng hóa') {
+        const sales = (state.data.sales || []).filter(s => (state.branch === 'all' || s.branch === state.branch) && !s.isReturn);
+        const rows = sales.map(s => {
+          const cost = (s.items || []).reduce((sum, it) => sum + ((it.cost || 0) * (it.qty || 0)), 0);
+          return { date: s.date || '', code: s.code || s.id, customer: s.customer || '', cost };
+        }).filter(r => r.cost > 0);
+        const total = rows.reduce((s, r) => s + r.cost, 0);
+        document.getElementById('print-area').innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+            <div>
+              <h3 style="margin:0;font-size:16px;">Chi tiết chi phí: ${label}</h3>
+              <div style="font-size:12px;color:var(--muted);">Tổng giá vốn (${rows.length} đơn bán): <strong style="color:var(--accent);">${fmtVND(total)}</strong></div>
+            </div>
+          </div>
+          <div class="table-scroll" style="max-height:60vh;">
+            <table>
+              <thead><tr><th>Ngày</th><th>Mã đơn</th><th>Khách hàng</th><th class="text-right">Giá vốn</th></tr></thead>
+              <tbody>
+                ${rows.length === 0 ? '<tr><td colspan="4" class="text-center" style="padding:16px;color:var(--muted);">Chưa có dữ liệu giá vốn.</td></tr>' : rows.map(r => `
+                  <tr><td>${r.date}</td><td style="font-family:monospace;font-weight:600;">${r.code}</td><td>${r.customer}</td><td class="text-right" style="font-weight:700;color:var(--rose);">${fmtVND(r.cost)}</td></tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+        document.getElementById('invoice-modal').classList.add('open');
+        return;
+      }
+      const items = cash.filter(t => t.type === 'out').filter(t => {
+        const content = t.content || '';
+        if (label === 'Lương & Thưởng NV') return /lương/i.test(content);
+        if (label === 'Dầu & Sửa chữa xe') return /dầu|sửa|đăng kiểm/i.test(content);
+        return t.staff !== 'Nội bộ' && !/lương/i.test(content) && !/dầu|sửa|đăng kiểm/i.test(content);
+      });
+      const total = items.reduce((s, t) => s + (t.amount || 0), 0);
+      document.getElementById('print-area').innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+          <div>
+            <h3 style="margin:0;font-size:16px;">Chi tiết chi phí: ${label}</h3>
+            <div style="font-size:12px;color:var(--muted);">Tổng cộng (${items.length} phiếu chi): <strong style="color:var(--accent);">${fmtVND(total)}</strong></div>
+          </div>
+        </div>
+        <div class="table-scroll" style="max-height:60vh;">
+          <table>
+            <thead><tr><th>Ngày</th><th>Hạng mục</th><th>Nội dung chi</th><th>Người nhận</th><th class="text-right">Số tiền</th></tr></thead>
+            <tbody>
+              ${items.length === 0 ? '<tr><td colspan="5" class="text-center" style="padding:16px;color:var(--muted);">Chưa có phiếu chi nào trong mục này.</td></tr>' : items.map(t => `
+                <tr>
+                  <td>${t.date || ''}</td>
+                  <td><span class="badge">${t.category || 'Khác'}</span></td>
+                  <td>${t.content || ''} ${t.note ? `<span style="color:var(--muted);font-size:11px;">(${t.note})</span>` : ''}</td>
+                  <td>${t.receiver || '—'}</td>
+                  <td class="text-right" style="font-weight:700;color:var(--rose);">${fmtVND(t.amount || 0)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+      document.getElementById('invoice-modal').classList.add('open');
+    }
   </script>
 </body>
 </html>
