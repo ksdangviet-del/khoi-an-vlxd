@@ -2703,27 +2703,32 @@
               </div>
             </div>
             <div class="form-grid">
-              <div class="form-2">
-                <div>
-                  <label class="form-label">Loại phiếu</label>
-                  <select id="cb-type" class="select">
-                    <option value="in" ${cbTab==='cust'?'selected':''}>Phiếu Thu (+)</option>
-                    <option value="out" ${cbTab!=='cust'?'selected':''}>Phiếu Chi (-)</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="form-label">Số tiền (₫)</label>
-                  <input id="cb-amount" type="text" inputmode="numeric" class="input" placeholder="0" oninput="formatMoneyEl(this); if(typeof autoFillCbDiscount==='function') autoFillCbDiscount();" />
-                </div>
-              </div>
-
               ${cbTab === 'cust' ? `
                 <div class="form-2">
                   <div>
-                    <label class="form-label">Khách hàng (Tự động trừ công nợ)</label>
+                    <label class="form-label">Loại phiếu</label>
+                    <select id="cb-type" class="select">
+                      <option value="in" selected>Phiếu Thu (+)</option>
+                      <option value="out">Phiếu Chi (-)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                      <label class="form-label" style="margin:0;">Khách hàng (Tự động trừ công nợ)</label>
+                      <select class="select" style="width:auto;height:22px;padding:0 6px;font-size:11px;" onchange="state.cbCustGrp=this.value;renderMain()">
+                        <option value="all">Tất cả nhóm</option>
+                        ${[...new Set(custs.map(k => k.group).filter(Boolean))].map(g => `<option value="${g}" ${state.cbCustGrp===g?'selected':''}>${g}</option>`).join('')}
+                      </select>
+                    </div>
                     <input id="cb-cust" list="cb-cust-list" class="input" oninput="updateCbCustHint(this.value)" onchange="updateCbCustHint(this.value)" placeholder="Chọn hoặc gõ tên KH / KL..." />
-                    <datalist id="cb-cust-list"><option value="KL"></option>${custs.map(k => `<option value="${k.name}"></option>`).join('')}</datalist>
+                    <datalist id="cb-cust-list"><option value="KL"></option>${custs.filter(k => !state.cbCustGrp || state.cbCustGrp==='all' || k.group===state.cbCustGrp).map(k => `<option value="${k.name}"></option>`).join('')}</datalist>
                     <div id="cb-cust-hint" style="font-size:11px;margin-top:4px;min-height:16px;"></div>
+                  </div>
+                </div>
+                <div class="form-2">
+                  <div>
+                    <label class="form-label">Số tiền (₫)</label>
+                    <input id="cb-amount" type="text" inputmode="numeric" class="input" placeholder="0" oninput="formatMoneyEl(this); if(typeof autoFillCbDiscount==='function') autoFillCbDiscount();" />
                   </div>
                   <div>
                     <label class="form-label">Nội dung thu / chi</label>
@@ -2736,20 +2741,32 @@
                     </datalist>
                   </div>
                 </div>
-                <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <label class="form-label" style="margin:0;font-size:12px;">Chiết khấu / Làm tròn tất toán nợ (₫):</label>
-                  <input id="cb-discount" type="text" inputmode="numeric" class="input" style="width:160px;" placeholder="0" value="0" oninput="formatMoneyEl(this)" />
-                  <span style="font-size:11px;color:var(--muted);">(Không cộng vào tiền mặt quỹ, chỉ trừ công nợ KH)</span>
-                </div>
-                <input type="hidden" id="cb-cat" value="Kho Vật Liệu" />
-                <input type="hidden" id="cb-sup" value="" />
-                <input type="hidden" id="cb-recv" value="" />
               ` : cbTab === 'sup' ? `
                 <div class="form-2">
                   <div>
-                    <label class="form-label">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp (Tự động trừ công nợ)</label>
-                    <input id="cb-sup" list="cb-sup-list" class="input" placeholder="Chọn hoặc gõ tên NCC..." />
-                    <datalist id="cb-sup-list">${sups.map(s => `<option value="${s.name}"></option>`).join('')}</datalist>
+                    <label class="form-label">Loại phiếu</label>
+                    <select id="cb-type" class="select">
+                      <option value="in">Phiếu Thu (+)</option>
+                      <option value="out" selected>Phiếu Chi (-)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                      <label class="form-label" style="margin:0;">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp (Tự động trừ công nợ)</label>
+                      <select class="select" style="width:auto;height:22px;padding:0 6px;font-size:11px;" onchange="state.cbSupGrp=this.value;renderMain()">
+                        <option value="all">Tất cả nhóm</option>
+                        ${[...new Set(sups.map(s => s.group).filter(Boolean))].map(g => `<option value="${g}" ${state.cbSupGrp===g?'selected':''}>${g}</option>`).join('')}
+                      </select>
+                    </div>
+                    <input id="cb-sup" list="cb-sup-list" class="input" oninput="updateCbSupHint(this.value)" onchange="updateCbSupHint(this.value)" placeholder="Chọn hoặc gõ tên NCC..." />
+                    <datalist id="cb-sup-list">${sups.filter(s => !state.cbSupGrp || state.cbSupGrp==='all' || s.group===state.cbSupGrp).map(s => `<option value="${s.name}"></option>`).join('')}</datalist>
+                    <div id="cb-sup-hint" style="font-size:11px;margin-top:4px;min-height:16px;"></div>
+                  </div>
+                </div>
+                <div class="form-2">
+                  <div>
+                    <label class="form-label">Số tiền (₫)</label>
+                    <input id="cb-amount" type="text" inputmode="numeric" class="input" placeholder="0" oninput="formatMoneyEl(this)" />
                   </div>
                   <div>
                     <label class="form-label">Nội dung chi</label>
@@ -2766,8 +2783,21 @@
               ` : `
                 <div class="form-2">
                   <div>
+                    <label class="form-label">Loại phiếu</label>
+                    <select id="cb-type" class="select">
+                      <option value="in">Phiếu Thu (+)</option>
+                      <option value="out" selected>Phiếu Chi (-)</option>
+                    </select>
+                  </div>
+                  <div>
                     <label class="form-label">Hạng mục (Xe / Bộ phận / Công ty)</label>
                     <select id="cb-cat" class="select">${COST_CENTERS_14.map(cc => `<option value="${cc}">${cc}</option>`).join('')}</select>
+                  </div>
+                </div>
+                <div class="form-2">
+                  <div>
+                    <label class="form-label">Số tiền (₫)</label>
+                    <input id="cb-amount" type="text" inputmode="numeric" class="input" placeholder="0" oninput="formatMoneyEl(this)" />
                   </div>
                   <div>
                     <label class="form-label">Bên nhận (Nội bộ: xe nhận cước / NV)</label>
@@ -5691,6 +5721,26 @@
         discEl.value = new Intl.NumberFormat('vi-VN').format(debt - amt);
       } else {
         discEl.value = '0';
+      }
+    }
+
+    function updateCbSupHint(supName) {
+      const el = document.getElementById('cb-sup-hint');
+      if (!el) return;
+      const sName = (supName || '').trim();
+      if (!sName) { el.innerHTML = ''; return; }
+      const purs = (state.data.purchases || []).filter(p => (p.supplier || '').toLowerCase() === sName.toLowerCase());
+      const purOwe = purs.reduce((s, p) => s + Math.max(0, (p.total || 0) - (p.paid || 0)), 0);
+      const fuelOwe = (state.data.cashbook || []).filter(t => t.type === 'out' && t.staff === 'Nội bộ' && /đổ dầu/i.test(t.content || '') && (t.receiver || '').toLowerCase() === sName.toLowerCase()).reduce((s, t) => s + (t.amount || 0), 0);
+      const fuelPaid = (state.data.cashbook || []).filter(t => t.type === 'out' && t.staff !== 'Nội bộ' && /xăng dầu|tiền dầu/i.test(`${t.content || ''} ${t.note || ''}`) && ((t.receiver || '').toLowerCase() === sName.toLowerCase() || (t.supplier || '').toLowerCase() === sName.toLowerCase())).reduce((s, t) => s + (t.amount || 0), 0);
+      const owe = purOwe + fuelOwe - fuelPaid;
+      const fmtOwe = new Intl.NumberFormat('vi-VN').format(Math.round(Math.abs(owe)));
+      if (owe > 0) {
+        el.innerHTML = `<span style="color:#dc2626;font-weight:600;">Nợ NCC: ${fmtVND(owe)}</span> <button type="button" class="btn btn-outline btn-sm" style="height:20px;padding:0 6px;font-size:10px;margin-left:4px;" onclick="document.getElementById('cb-amount').value='${fmtOwe}';document.getElementById('cb-type').value='out';">Điền nhanh</button>`;
+      } else if (owe < 0) {
+        el.innerHTML = `<span style="color:#15803d;font-weight:600;">Đã ứng dư: ${fmtVND(Math.abs(owe))}</span>`;
+      } else {
+        el.innerHTML = `<span style="color:var(--muted);">Không có nợ (0 ₫)</span>`;
       }
     }
   </script>
