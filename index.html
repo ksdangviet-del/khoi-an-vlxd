@@ -305,12 +305,8 @@
 
   <!-- Invoice Print Modal -->
   <div id="invoice-modal" class="modal-backdrop">
-    <div class="modal-box">
-      <div class="card-header no-print" style="justify-content:flex-end;">
-        <div style="display:flex; gap:8px;">
-          <button class="btn btn-outline btn-sm" onclick="document.getElementById('invoice-modal').classList.remove('open')">Đóng</button>
-        </div>
-      </div>
+    <div class="modal-box" style="position:relative;">
+      <button class="btn btn-outline btn-sm no-print" style="position:absolute;top:14px;right:16px;z-index:10;" onclick="document.getElementById('invoice-modal').classList.remove('open')">Đóng</button>
       <div id="print-area"></div>
     </div>
   </div>
@@ -1240,7 +1236,7 @@
         if (s.isReturn) totalReturn += Math.abs(s.total || 0);
         else { totalGoods += (s.total || 0); totalPaidOrders += (s.paid || 0); }
       });
-      const cashPayments = (state.data.cashbook || []).filter(t => t.type === 'in' && (t.customer === cust || (t.content || '').includes(cust)) && !(t.note && t.note.startsWith('Đơn ')) && !(t.content && t.content.includes('Thu tiền đơn ')));
+      const cashPayments = (state.data.cashbook || []).filter(t => t.type === 'in' && (t.customer === cust || (t.content || '').includes(cust)) && !(t.note && t.note.startsWith('Đơn ')) && !(t.content && t.content.includes('Thu tiền đơn ')) && t.category !== 'Thu tiền cọc HĐ' && !(t.note && t.note.startsWith('Hợp đồng ')));
       const totalPaidCash = cashPayments.reduce((sum, t) => sum + (t.amount || 0), 0);
       const totalPaid = totalPaidOrders + totalPaidCash;
       const netTotal = Math.max(0, totalGoods - totalReturn);
@@ -1829,7 +1825,7 @@
                       const itemDeps = (ct.items || []).filter(it => (it.deposit || 0) > 0).map(it => `${it.name}: còn <b>${fmtVND(Math.max(0, it.deposit - (it.depositUsed || 0)))}</b>`);
                       return `<div><b>Hợp đồng ${ct.code}:</b> ${genRem > 0 ? `Cọc chung còn <b>${fmtVND(genRem)}</b>` : 'Chưa có cọc chung'}${itemDeps.length ? ' | Cọc riêng: ' + itemDeps.join(', ') : ''}</div>`;
                     }).join('')}
-                    ${hasGenRem ? `<label style="display:inline-flex;align-items:center;gap:5px;margin-top:5px;font-weight:700;cursor:pointer;color:#1d4ed8;"><input id="pos-use-common-dep" type="checkbox" /> Trừ vào Cọc chung HĐ cho cả hàng ngoài hợp đồng</label>` : ''}
+                    ${hasGenRem ? `<label style="display:inline-flex;align-items:center;gap:5px;margin-top:5px;font-weight:700;cursor:pointer;color:#1d4ed8;"><input id="pos-use-common-dep" type="checkbox" ${state.posUseCommonDep?'checked':''} onchange="state.posUseCommonDep=this.checked;" /> Trừ vào Cọc chung HĐ cho cả hàng ngoài hợp đồng</label>` : ''}
                   </div>`;
                 })()}
                 <div class="form-2">
@@ -4346,11 +4342,17 @@
                         <td><input type="text" inputmode="numeric" class="input" value="${p.cost ? new Intl.NumberFormat('vi-VN').format(p.cost) : '0'}" onchange="updateProdPriceField('${p.id}','cost',formatMoneyEl(this))" oninput="formatMoneyEl(this)" /></td>
                         <td><input type="text" inputmode="numeric" class="input" value="${p.retail ? new Intl.NumberFormat('vi-VN').format(p.retail) : '0'}" onchange="updateProdPriceField('${p.id}','retail',formatMoneyEl(this))" oninput="formatMoneyEl(this)" /></td>
                         <td>
-                          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                          <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-start;">
                             ${(p.supplierPrices || []).map((sp, i) => `
-                              <span class="badge badge-cn">${sp.supplier}: ${fmtVND(sp.price)} <button onclick="removeSupplierPrice('${p.id}',${i})" style="border:none;background:transparent;color:var(--rose);cursor:pointer;">✕</button></span>
+                              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:3px 6px; font-size:11.5px;">
+                                <span><strong style="color:#0f172a;">${sp.supplier}:</strong> <span style="color:var(--accent);font-weight:700;">${fmtVND(sp.price)}</span></span>
+                                <span style="display:inline-flex; gap:4px; align-items:center; flex-shrink:0;">
+                                  <button type="button" class="btn btn-outline btn-sm" style="height:20px;padding:0 6px;font-size:10px;" title="Đặt giá này làm Giá nhập chung" onclick="updateProdPriceField('${p.id}','cost',${sp.price});renderMain();showToast('Đã đặt giá ${sp.supplier} làm Giá nhập chung!')">Làm giá chung</button>
+                                  <button type="button" onclick="removeSupplierPrice('${p.id}',${i})" style="border:none;background:transparent;color:var(--rose);cursor:pointer;font-weight:700;padding:0 3px;">✕</button>
+                                </span>
+                              </div>
                             `).join('')}
-                            <button class="btn btn-outline btn-sm" onclick="addSupplierPricePrompt('${p.id}')">+ Giá đối tác</button>
+                            <button type="button" class="btn btn-outline btn-sm" style="height:26px;padding:0 8px;font-size:11px;" onclick="addSupplierPricePrompt('${p.id}')">+ Giá đối tác</button>
                           </div>
                         </td>
                       </tr>
@@ -5598,7 +5600,7 @@
       const sales = (state.data.sales || []).filter(s => s.customer === c);
       let goods = 0, ret = 0, paidOrd = 0;
       sales.forEach(s => { if (s.isReturn) ret += Math.abs(s.total || 0); else { goods += (s.total || 0); paidOrd += (s.paid || 0); } });
-      const cashIn = (state.data.cashbook || []).filter(t => t.type === 'in' && (t.customer === c || (t.content || '').includes(c)) && !(t.note && t.note.startsWith('Đơn ')) && !(t.content && t.content.includes('Thu tiền đơn '))).reduce((s, t) => s + (t.amount || 0), 0);
+      const cashIn = (state.data.cashbook || []).filter(t => t.type === 'in' && (t.customer === c || (t.content || '').includes(c)) && !(t.note && t.note.startsWith('Đơn ')) && !(t.content && t.content.includes('Thu tiền đơn ')) && t.category !== 'Thu tiền cọc HĐ' && !(t.note && t.note.startsWith('Hợp đồng '))).reduce((s, t) => s + (t.amount || 0), 0);
       const bal = Math.max(0, goods - ret) - (paidOrd + cashIn);
       const absBal = Math.abs(bal);
       const fmtBal = new Intl.NumberFormat('vi-VN').format(Math.round(absBal));
