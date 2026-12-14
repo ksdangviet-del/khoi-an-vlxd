@@ -490,12 +490,12 @@
       { id: 'purchases', perm: 'purchases', label: 'Mua hàng', icon: svgIco('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>') },
       { id: 'contracts', perm: 'contracts', label: 'Hợp đồng & BG', icon: svgIco('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>') },
       { id: 'pos', perm: 'pos', label: 'Bán hàng', icon: svgIco('<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>') },
-      { id: 'invoices', perm: 'pos', label: 'Hoá đơn', icon: svgIco('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>') },
+      { id: 'invoices', perm: 'invoices', label: 'Hoá đơn', icon: svgIco('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>') },
       { id: 'stock', perm: 'stock', label: 'Kho hàng', icon: svgIco('<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>') },
       { id: 'cashbook', perm: 'cashbook', label: 'Sổ quỹ', icon: svgIco('<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>') },
-      { id: 'employees', perm: 'cashbook', label: 'Nhân viên', icon: svgIco('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>') },
+      { id: 'employees', perm: 'employees', label: 'Nhân viên', icon: svgIco('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>') },
       { id: 'admin', perm: 'admin', label: 'Phân quyền', icon: svgIco('<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>') },
-      { id: 'audit', perm: 'admin', label: 'Kiểm toán', icon: svgIco('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>') }
+      { id: 'audit', perm: 'audit', label: 'Kiểm toán', icon: svgIco('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>') }
     ];
 
     function loadData() {
@@ -533,6 +533,15 @@
       loginUser(u, p);
     }
 
+    function hasPerm(user, perm) {
+      if (!user || !user.perms) return false;
+      if (user.perms[perm] !== undefined) return !!user.perms[perm];
+      if (perm === 'invoices') return !!user.perms.pos;
+      if (perm === 'employees') return !!user.perms.cashbook;
+      if (perm === 'audit') return !!user.perms.admin;
+      return true;
+    }
+
     function loginUser(username, pass) {
       const user = state.data.users.find(x => x.username.toLowerCase() === username && x.pass === pass);
       if (!user) {
@@ -545,9 +554,12 @@
       state.branch = user.scope === 'all' ? 'all' : user.scope;
       state.posBranch = user.scope === 'cn' ? 'cn' : 'hq';
 
-      const firstAllowed = ALL_NAVS.find(n => user.perms[n.perm]);
+      const firstAllowed = ALL_NAVS.find(n => hasPerm(user, n.perm));
       state.tab = firstAllowed ? firstAllowed.id : 'overview';
+      const titleEl = document.getElementById('page-title');
+      if (titleEl) titleEl.textContent = firstAllowed ? firstAllowed.label : 'Tổng quan';
 
+      state.cbStaff = null;
       document.getElementById('login-screen').style.display = 'none';
       document.getElementById('app-shell').style.display = 'flex';
       document.getElementById('user-name-label').textContent = user.name;
@@ -638,7 +650,7 @@
     }
 
     function renderNavs() {
-      const allowed = ALL_NAVS.filter(n => state.currentUser.perms[n.perm]);
+      const allowed = ALL_NAVS.filter(n => hasPerm(state.currentUser, n.perm));
       document.getElementById('desktop-nav').innerHTML = allowed.map(n => `
         <button class="nav-btn ${state.tab === n.id ? 'active' : ''}" onclick="switchTab('${n.id}')">
           <span>${n.icon}</span><span>${n.label}</span>
@@ -2565,7 +2577,9 @@
       const custs = state.data.customers || [];
       const sups = state.data.suppliers || [];
       const cbTab = state.cbFormTab || 'cust';
-      const cbStaff = state.cbStaff || ((state.currentUser && /phí/i.test(state.currentUser.name)) ? 'Phí KA' : 'Tuấn KA');
+      const isAdmin = state.currentUser && (state.currentUser.role === 'Admin' || state.currentUser.scope === 'all' || (state.currentUser.perms && state.currentUser.perms.users));
+      const defaultStaff = (state.currentUser && /phí|phi/i.test(state.currentUser.name)) ? 'Phí KA' : ((state.currentUser && !isAdmin) ? state.currentUser.name : 'Tuấn KA');
+      const cbStaff = state.cbStaff || defaultStaff;
       const cbSub = state.cbSubTab || 'main';
 
       if (cbSub === 'report') {
@@ -2576,7 +2590,8 @@
           (!repFrom || (c.date || '') >= repFrom) &&
           (!repTo || (c.date || '') <= repTo)
         );
-        const staffStats = ['Tuấn KA', 'Phí KA'].map(st => {
+        const repStaffNames = Array.from(new Set(['Tuấn KA', 'Phí KA', ...repList.map(c => c.staff).filter(st => st && st !== 'Nội bộ')]));
+        const staffStats = repStaffNames.map(st => {
           const sIn = repList.filter(c => c.type === 'in' && c.staff === st).reduce((s, c) => s + (c.amount || 0), 0);
           const sOut = repList.filter(c => c.type === 'out' && c.staff === st).reduce((s, c) => s + (c.amount || 0), 0);
           return { name: st, inAmt: sIn, outAmt: sOut, diff: sIn - sOut };
@@ -2690,10 +2705,15 @@
             <div class="card-header" style="flex-wrap:wrap; gap:8px;">
               <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                 <span class="card-title">${ico14('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>')}Lập Phiếu Thu / Chi Sổ Quỹ</span>
-                <div style="display:inline-flex; background:#fef3c7; border:1px solid #fcd34d; padding:3px; border-radius:8px; gap:3px;">
-                  <button type="button" class="btn btn-sm ${cbStaff==='Tuấn KA'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="state.cbStaff='Tuấn KA';renderMain()">Tuấn KA</button>
-                  <button type="button" class="btn btn-sm ${cbStaff==='Phí KA'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="state.cbStaff='Phí KA';renderMain()">Phí KA</button>
-                  <button type="button" class="btn btn-sm ${cbStaff==='Nội bộ'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="state.cbStaff='Nội bộ';renderMain()">Nội bộ (Không qua quỹ)</button>
+                <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  ${isAdmin ? `
+                    <select class="select" style="width:auto;height:30px;padding:0 10px;font-size:12px;font-weight:600;background:${cbStaff!=='Nội bộ'?'var(--accent)':'#ffffff'};color:${cbStaff!=='Nội bộ'?'#ffffff':'#0f172a'};border-color:${cbStaff!=='Nội bộ'?'var(--accent)':'#cbd5e1'};" onchange="state.cbStaff=this.value;renderMain()">
+                      ${Array.from(new Set(['Tuấn KA', 'Phí KA', ...(state.data.users || []).map(u => u.name)])).map(st => `<option value="${st}" style="background:#fff;color:#0f172a;" ${cbStaff===st?'selected':''}>Quỹ: ${st}</option>`).join('')}
+                    </select>
+                  ` : `
+                    <button type="button" class="btn btn-sm ${cbStaff!=='Nội bộ'?'btn-primary':'btn-outline'}" style="${cbStaff!=='Nội bộ'?'':'color:#0f172a;'}" onclick="state.cbStaff='${defaultStaff.replace(/'/g,"\\'")}';renderMain()">Quỹ: ${defaultStaff}</button>
+                  `}
+                  <button type="button" class="btn btn-sm ${cbStaff==='Nội bộ'?'btn-primary':'btn-outline'}" style="${cbStaff==='Nội bộ'?'':'color:#0f172a;'}" onclick="state.cbStaff='Nội bộ';renderMain()">Nội bộ (Không qua quỹ)</button>
                 </div>
               </div>
               <div style="display:inline-flex; background:#e2e8f0; padding:3px; border-radius:8px; gap:3px;">
@@ -2740,6 +2760,11 @@
                       <option value="Khách thanh toán tt"></option>
                     </datalist>
                   </div>
+                </div>
+                <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <label class="form-label" style="margin:0;font-size:12px;">Chiết khấu / Làm tròn tất toán nợ (₫):</label>
+                  <input id="cb-discount" type="text" inputmode="numeric" class="input" style="width:160px;" placeholder="0" value="0" oninput="formatMoneyEl(this)" />
+                  <span style="font-size:11px;color:var(--muted);">(Không cộng vào tiền mặt quỹ, chỉ trừ công nợ KH)</span>
                 </div>
               ` : cbTab === 'sup' ? `
                 <div class="form-2">
@@ -2884,7 +2909,7 @@
                     <tr>
                       <td style="white-space:nowrap;">${fmtDateVN(c.date)}</td>
                       <td><span class="badge" style="background:${c.type==='in'?'#dcfce7;color:#15803d':'#fee2e2;color:#b91c1c'};">${c.type==='in'?'Thu':'Chi'}</span></td>
-                      <td>${c.staff || ''}</td>
+                      <td style="white-space:nowrap;"><div style="display:inline-flex; align-items:center; gap:6px;">${getStaffAvatarHtml(c.staff)}<span>${c.staff || ''}</span></div></td>
                       <td><span class="badge badge-hq">${c.category || 'Công ty'}</span></td>
                       <td><strong>${c.content || ''}</strong></td>
                       <td>${c.supplier ? `NCC: <b>${c.supplier}</b>` : (c.customer ? `KH: <b>${c.customer}</b>` : '—')}</td>
@@ -2907,17 +2932,18 @@
     }
 
     function addCashbookTx() {
-      const type = document.getElementById('cb-type').value;
-      const category = document.getElementById('cb-cat').value;
-      const branch = document.getElementById('cb-branch').value;
-      const staff = (document.getElementById('cb-staff').value || '').trim();
-      const amount = parseMoney(document.getElementById('cb-amount').value);
-      const cbDiscount = parseMoney(document.getElementById('cb-discount') ? document.getElementById('cb-discount').value : '0');
-      const content = (document.getElementById('cb-content').value || '').trim();
-      const customer = (document.getElementById('cb-cust').value || '').trim();
-      const supplier = (document.getElementById('cb-sup').value || '').trim();
-      const receiver = (document.getElementById('cb-recv').value || '').trim();
-      const note = (document.getElementById('cb-note').value || '').trim();
+      const elVal = id => { const el = document.getElementById(id); return el ? (el.value || '').trim() : ''; };
+      const type = elVal('cb-type') || 'in';
+      const category = elVal('cb-cat') || 'Kho Vật Liệu';
+      const branch = elVal('cb-branch') || (state.user && state.user.scope === 'cn' ? 'cn' : 'hq');
+      const staff = elVal('cb-staff');
+      const amount = parseMoney(elVal('cb-amount'));
+      const cbDiscount = parseMoney(elVal('cb-discount') || '0');
+      const content = elVal('cb-content');
+      const customer = elVal('cb-cust');
+      const supplier = elVal('cb-sup');
+      const receiver = elVal('cb-recv');
+      const note = elVal('cb-note');
       if (amount <= 0) return showToast('Vui lòng nhập số tiền > 0!');
       if (!content) return showToast('Vui lòng nhập Nội dung!');
       if (!state.data.cashbook) state.data.cashbook = [];
@@ -2995,7 +3021,7 @@
         if (isIn) totIn += (c.amount || 0); else totOut += (c.amount || 0);
         return `<tr>
           <td>${fmtDateVN(c.date)}</td>
-          <td>${c.staff || ''}</td>
+          <td style="white-space:nowrap;"><div style="display:inline-flex; align-items:center; gap:6px;">${getStaffAvatarHtml(c.staff)}<span>${c.staff || ''}</span></div></td>
           <td>${c.content || ''}${c.receiver === cc ? ` <span style="font-size:10px;color:var(--blue);">(Nhận từ ${c.category})</span>` : ''}</td>
           <td>${c.note || ''}</td>
           <td class="text-right" style="font-weight:700;color:${isIn?'var(--emerald)':'var(--rose)'};">${isIn?'+':'-'} ${fmtVND(c.amount)}</td>
@@ -3104,18 +3130,35 @@
               <table>
                 <thead>
                   <tr>
-                    <th>Tài khoản</th><th>Phạm vi cơ sở</th>
-                    <th class="text-center">Tổng quan</th><th class="text-center">Bảng Cổ đông</th>
-                    <th class="text-center">Bán hàng</th><th class="text-center">Kho hàng</th>
-                    <th class="text-center">Sổ quỹ</th><th class="text-center">Admin</th><th class="text-right">Thao tác</th>
+                    <th style="min-width:160px;">Tài khoản</th><th>Phạm vi cơ sở</th>
+                    <th class="text-center">Tổng quan</th><th class="text-center">Cổ đông</th>
+                    <th class="text-center">Khách hàng</th><th class="text-center">Hàng hoá</th>
+                    <th class="text-center">Mua hàng</th><th class="text-center">HĐ & BG</th>
+                    <th class="text-center">Bán hàng</th><th class="text-center">Hoá đơn</th>
+                    <th class="text-center">Kho hàng</th><th class="text-center">Sổ quỹ</th>
+                    <th class="text-center">Nhân viên</th><th class="text-center">Phân quyền</th>
+                    <th class="text-center">Kiểm toán</th><th class="text-right">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${state.data.users.map((u, idx) => `
+                  ${state.data.users.map((u, idx) => {
+                    const initial = (u.name || u.username || '?').trim().charAt(0).toUpperCase();
+                    const avatarEl = u.avatar
+                      ? `<img src="${u.avatar}" alt="${u.name}" style="width:34px; height:34px; border-radius:50%; object-fit:cover; border:1px solid var(--border); flex-shrink:0;" />`
+                      : `<div style="width:34px; height:34px; border-radius:50%; background:var(--red-bg); color:var(--red); font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; border:1px solid #fecaca; flex-shrink:0;">${initial}</div>`;
+                    return `
                     <tr>
                       <td>
-                        <div style="font-weight:700;">${u.name}</div>
-                        <div style="font-size:11px; color:var(--muted);">@${u.username}</div>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                          <label title="Bấm để đổi ảnh đại diện" style="cursor:pointer; position:relative; display:inline-flex; align-items:center;">
+                            ${avatarEl}
+                            <input type="file" accept="image/*" style="display:none;" onchange="uploadUserAvatar(${idx}, this)" />
+                          </label>
+                          <div>
+                            <div style="font-weight:700;">${u.name}</div>
+                            <div style="font-size:11px; color:var(--muted);">@${u.username}</div>
+                          </div>
+                        </div>
                       </td>
                       <td>
                         <select class="select" style="width:auto; padding:4px 8px; font-size:12px;" onchange="updateUserScope(${idx}, this.value)">
@@ -3124,17 +3167,20 @@
                           <option value="cn" ${u.scope==='cn'?'selected':''}>Chỉ Chi nhánh</option>
                         </select>
                       </td>
-                      ${['overview', 'shareholders', 'pos', 'stock', 'cashbook', 'admin'].map(p => `
+                      ${['overview', 'shareholders', 'customers', 'products', 'purchases', 'contracts', 'pos', 'invoices', 'stock', 'cashbook', 'employees', 'admin', 'audit'].map(p => {
+                        const checked = u.perms[p] !== undefined ? !!u.perms[p] : (p === 'invoices' ? !!u.perms.pos : (p === 'employees' ? !!u.perms.cashbook : (p === 'audit' ? !!u.perms.admin : true)));
+                        return `
                         <td class="text-center">
-                          <input type="checkbox" ${u.perms[p]?'checked':''} ${u.username==='viet' && p==='admin' ? 'disabled' : ''}
+                          <input type="checkbox" ${checked?'checked':''} ${u.username==='viet' && p==='admin' ? 'disabled' : ''}
                             onchange="toggleUserPerm(${idx}, '${p}', this.checked)" style="width:16px; height:16px; cursor:pointer;" />
                         </td>
-                      `).join('')}
+                      `; }).join('')}
                       <td class="text-right" style="white-space:nowrap;">
                         <button class="btn btn-outline btn-sm" onclick="editUserInfo(${idx})">Sửa / Đổi MK</button>
+                        ${u.username !== 'viet' ? `<button class="btn btn-outline btn-sm" style="color:var(--rose); border-color:#fecaca; margin-left:4px;" onclick="deleteUserAccount(${idx})">Xóa</button>` : ''}
                       </td>
                     </tr>
-                  `).join('')}
+                  `; }).join('')}
                 </tbody>
               </table>
             </div>
@@ -3150,7 +3196,12 @@
 
     function toggleUserPerm(idx, perm, val) {
       state.data.users[idx].perms[perm] = val;
-      saveData(); showToast('Đã cập nhật quyền!');
+      saveData();
+      if (state.currentUser && state.data.users[idx].username === state.currentUser.username) {
+        state.currentUser.perms[perm] = val;
+        renderNavs();
+      }
+      showToast('Đã cập nhật quyền!');
     }
 
     function addNewUser() {
@@ -5230,6 +5281,7 @@
               <div class="card-header" style="flex-wrap:wrap; gap:8px;">
                 <span class="card-title">Bảng Chấm Công & Điểm Thưởng (${mo}/${yr})</span>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button class="btn btn-primary btn-sm" onclick="addNewEmployee()">+ Thêm nhân viên</button>
                   <button class="btn btn-emerald btn-sm" onclick="markAllTodayAttendance('${month}')">Chấm 1 công hôm nay cho tất cả</button>
                   <button class="btn btn-outline btn-sm" style="color:var(--rose);" onclick="unmarkAllTodayAttendance('${month}')">Bỏ chấm hôm nay</button>
                 </div>
@@ -5249,7 +5301,12 @@
                       const c = calcRow(e);
                       return `
                         <tr>
-                          <td rowspan="2" style="position:sticky;left:0;background:#fff;z-index:1;border-right:1px solid var(--border);"><strong>${e.name}</strong><div style="font-size:10px;color:var(--muted)">${e.dept}</div></td>
+                          <td rowspan="2" style="position:sticky;left:0;background:#fff;z-index:1;border-right:1px solid var(--border);">
+                            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:4px;">
+                              <div><strong>${e.name}</strong><div style="font-size:10px;color:var(--muted)">${e.dept}</div></div>
+                              <button type="button" title="Xóa nhân viên" onclick="deleteEmployee('${e.id}')" style="border:none;background:none;color:#ef4444;cursor:pointer;font-size:13px;line-height:1;padding:0 2px;">×</button>
+                            </div>
+                          </td>
                           ${Array.from({length: daysInMonth}, (_, i) => {
                             const d = i + 1;
                             const v = c.ea.days[d] ?? '';
@@ -5742,6 +5799,94 @@
       } else {
         el.innerHTML = `<span style="color:var(--muted);">Không có nợ (0 ₫)</span>`;
       }
+    }
+    function getStaffAvatarHtml(staffName) {
+      if (!staffName || staffName === 'Nội bộ') return '';
+      const users = (state.data && state.data.users) || [];
+      const norm = s => (s || '').trim().toLowerCase();
+      const target = norm(staffName);
+      let user = users.find(u => norm(u.name) === target || norm(u.username) === target);
+      if (!user && /phí|phi/i.test(staffName)) {
+        user = users.find(u => /phí|phi/i.test(u.name || '') || /phi/i.test(u.username || ''));
+      }
+      if (!user && /tuấn|tuan/i.test(staffName)) {
+        user = users.find(u => /tuấn|tuan/i.test(u.name || '') || /tuan/i.test(u.username || ''));
+      }
+      if (user && user.avatar) {
+        return `<img src="${user.avatar}" alt="${staffName}" style="width:20px; height:20px; border-radius:50%; object-fit:cover; border:1px solid var(--border); flex-shrink:0;" />`;
+      }
+      const initial = staffName.trim().charAt(0).toUpperCase();
+      return `<span style="width:20px; height:20px; border-radius:50%; background:var(--red-bg); color:var(--red); font-weight:800; font-size:10px; display:inline-flex; align-items:center; justify-content:center; border:1px solid #fecaca; flex-shrink:0;">${initial}</span>`;
+    }
+
+    function uploadUserAvatar(idx, input) {
+      const file = input && input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const size = 80;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+          if (state.data.users && state.data.users[idx]) {
+            state.data.users[idx].avatar = dataUrl;
+            saveData();
+            render();
+          }
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+    function deleteUserAccount(idx) {
+      const u = state.data.users && state.data.users[idx];
+      if (!u) return;
+      if (u.username === 'viet') return showToast('Không thể xóa tài khoản Admin gốc!');
+      if (state.user && state.user.username === u.username) return showToast('Không thể tự xóa tài khoản đang đăng nhập!');
+      if (!confirm(`Xóa tài khoản "${u.name}" (@${u.username})?`)) return;
+      state.data.users.splice(idx, 1);
+      saveData();
+      showToast('Đã xóa tài khoản!');
+      renderMain();
+    }
+
+    function addNewEmployee() {
+      const name = (prompt('Nhập tên nhân viên mới (VD: Nguyễn Văn A):') || '').trim();
+      if (!name) return;
+      const dept = (prompt('Nhập bộ phận / chức vụ (VD: Văn Phòng, Lái Xe, Xe Nâng...):', 'Văn Phòng') || 'Văn Phòng').trim();
+      const baseSalaryRaw = (prompt('Nhập lương cơ bản tháng (₫, VD: 8000000):', '8000000') || '8000000').trim();
+      const baseSalary = parseInt(baseSalaryRaw.replace(/\D/g, ''), 10) || 8000000;
+      const branch = state.branch === 'cn' ? 'cn' : 'hq';
+      if (!state.data.employees) state.data.employees = [];
+      state.data.employees.push({
+        id: 'emp_' + Date.now(),
+        name,
+        dept,
+        branch,
+        baseSalary
+      });
+      saveData();
+      showToast(`Đã thêm nhân viên "${name}"!`);
+      renderMain();
+    }
+
+    function deleteEmployee(empId) {
+      const emps = state.data.employees || [];
+      const emp = emps.find(e => e.id === empId);
+      if (!emp) return;
+      if (!confirm(`Xóa nhân viên "${emp.name}" (${emp.dept}) khỏi danh sách?`)) return;
+      state.data.employees = emps.filter(e => e.id !== empId);
+      saveData();
+      showToast(`Đã xóa nhân viên "${emp.name}"!`);
+      renderMain();
     }
   </script>
 </body>
