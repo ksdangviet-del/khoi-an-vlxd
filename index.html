@@ -4032,8 +4032,13 @@
         );
         const rev = custSales.reduce((sum, s) => sum + s.total, 0);
         const paid = custSales.reduce((sum, s) => sum + s.paid, 0);
-        const debt = Math.max(0, rev - paid);
-        return { ...k, status: k.status || 'Đang thi công', rev, paid, debt };
+        const custCts = (state.data.contracts || []).filter(c => c.type === 'contract' && (c.customer || '').trim().toLowerCase() === k.name.trim().toLowerCase());
+        const ctDepTotal = custCts.reduce((s, ct) => s + (ct.items || []).reduce((si, it) => si + (it.deposit || 0), 0) + (ct.commonDeposit || 0), 0);
+        const ctDepUsed = custCts.reduce((s, ct) => s + (ct.items || []).reduce((si, it) => si + (it.depositUsed || 0), 0) + (ct.commonDepositUsed || 0), 0);
+        const ctDepRem = Math.max(0, ctDepTotal - ctDepUsed);
+        const actualDebt = rev - (paid + ctDepRem);
+        const debt = Math.max(0, actualDebt);
+        return { ...k, status: k.status || 'Đang thi công', rev, paid, ctDepTotal, ctDepRem, actualDebt, debt };
       }).filter(k => {
         const hay = removeAccents(`${k.code} ${k.name} ${k.phone || ''} ${k.address || ''} ${k.project || ''} ${k.group || ''}`);
         const matchSt = stFilter === 'all' || (stFilter === 'debt' ? k.debt > 0 : k.status === stFilter);
@@ -4042,21 +4047,28 @@
       });
 
       const groupTotalRev = filtered.reduce((sum, k) => sum + k.rev, 0);
-      const groupTotalDebt = filtered.reduce((sum, k) => sum + k.debt, 0);
+      const groupTotalDepRem = filtered.reduce((sum, k) => sum + k.ctDepRem, 0);
+      const groupTotalDepInit = filtered.reduce((sum, k) => sum + k.ctDepTotal, 0);
+      const groupTotalActualDebt = filtered.reduce((sum, k) => sum + k.actualDebt, 0);
 
       el.innerHTML = `
         <div class="container">
-          <!-- Thống kê Doanh thu & Công nợ theo Nhóm đang chọn -->
-          <div class="form-2">
+          <!-- Thống kê Doanh thu, Đặt cọc HĐ & Công nợ thực tế theo Nhóm đang chọn -->
+          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px;">
             <div class="card">
               <div class="stat-label">Tổng Doanh Thu (${gFilter})</div>
               <div class="stat-val" style="color:var(--blue);">${fmtVND(groupTotalRev)}</div>
               <div class="stat-sub">${filtered.length} khách hàng</div>
             </div>
             <div class="card">
-              <div class="stat-label">Tổng Công Nợ (${gFilter})</div>
-              <div class="stat-val" style="color:${groupTotalDebt > 0 ? 'var(--rose)' : 'var(--emerald)'};">${fmtVND(groupTotalDebt)}</div>
-              <div class="stat-sub">${groupTotalDebt > 0 ? 'Cần thu hồi' : 'Không có nợ'}</div>
+              <div class="stat-label">Tổng Đặt Cọc HĐ Còn Lại (${gFilter})</div>
+              <div class="stat-val" style="color:var(--accent);">${fmtVND(groupTotalDepRem)}</div>
+              <div class="stat-sub">Tổng cọc ban đầu: ${fmtVND(groupTotalDepInit)}</div>
+            </div>
+            <div class="card">
+              <div class="stat-label">${groupTotalActualDebt < 0 ? 'Tổng Khách Đang Dư' : 'Tổng Công Nợ Thực Tế'} (${gFilter})</div>
+              <div class="stat-val" style="color:${groupTotalActualDebt < 0 ? 'var(--emerald)' : (groupTotalActualDebt > 0 ? 'var(--rose)' : 'var(--emerald)')};">${fmtVND(Math.abs(groupTotalActualDebt))}</div>
+              <div class="stat-sub">${groupTotalActualDebt < 0 ? 'Khách đang dư tiền' : (groupTotalActualDebt > 0 ? 'Cần thu hồi' : 'Không có nợ')}</div>
             </div>
           </div>
 
@@ -4106,7 +4118,8 @@
                     <th class="text-center">Trạng thái</th>
                     ${cols.revenue !== false ? '<th class="text-right">Doanh thu</th>' : ''}
                     ${cols.paid !== false ? '<th class="text-right">Đã thanh toán</th>' : ''}
-                    ${cols.debt !== false ? '<th class="text-right">Công nợ</th>' : ''}
+                    <th class="text-right">Đặt cọc HĐ</th>
+                    ${cols.debt !== false ? '<th class="text-right">Công nợ thực tế</th>' : ''}
                     <th class="text-right">Thao tác</th>
                   </tr>
                 </thead>
@@ -4128,7 +4141,8 @@
                       </td>
                       ${cols.revenue !== false ? `<td class="text-right" style="font-weight:600;color:var(--blue)">${fmtVND(k.rev)}</td>` : ''}
                       ${cols.paid !== false ? `<td class="text-right" style="font-weight:600;color:var(--emerald)">${fmtVND(k.paid)}</td>` : ''}
-                      ${cols.debt !== false ? `<td class="text-right" style="font-weight:700;color:${k.debt>0?'var(--rose)':'var(--emerald)'}">${fmtVND(k.debt)}</td>` : ''}
+                      <td class="text-right">${k.ctDepTotal > 0 ? `<div style="font-weight:700;color:var(--blue);">${fmtVND(k.ctDepRem)}</div><div style="font-size:10px;color:var(--muted);">Tổng: ${fmtVND(k.ctDepTotal)}</div>` : '<span style="color:var(--muted);">—</span>'}</td>
+                      ${cols.debt !== false ? `<td class="text-right" style="font-weight:700;color:${k.actualDebt<0?'var(--emerald)':(k.actualDebt>0?'var(--rose)':'var(--emerald)')}">${k.actualDebt<0?'Khách dư: ':''}${fmtVND(Math.abs(k.actualDebt))}</td>` : ''}
                       <td class="text-right"><button class="btn btn-outline btn-sm" onclick="openEditCustomerModal('${k.id}')">Sửa</button></td>
                     </tr>
                   `).join('')}
