@@ -2713,7 +2713,7 @@
                 </div>
                 <div>
                   <label class="form-label">Số tiền (₫)</label>
-                  <input id="cb-amount" type="text" inputmode="numeric" class="input" placeholder="0" oninput="formatMoneyEl(this)" />
+                  <input id="cb-amount" type="text" inputmode="numeric" class="input" placeholder="0" oninput="formatMoneyEl(this); if(typeof autoFillCbDiscount==='function') autoFillCbDiscount();" />
                 </div>
               </div>
 
@@ -2735,6 +2735,11 @@
                       <option value="Khách thanh toán tt"></option>
                     </datalist>
                   </div>
+                </div>
+                <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <label class="form-label" style="margin:0;font-size:12px;">Chiết khấu / Làm tròn tất toán nợ (₫):</label>
+                  <input id="cb-discount" type="text" inputmode="numeric" class="input" style="width:160px;" placeholder="0" value="0" oninput="formatMoneyEl(this)" />
+                  <span style="font-size:11px;color:var(--muted);">(Không cộng vào tiền mặt quỹ, chỉ trừ công nợ KH)</span>
                 </div>
                 <input type="hidden" id="cb-cat" value="Kho Vật Liệu" />
                 <input type="hidden" id="cb-sup" value="" />
@@ -2877,6 +2882,7 @@
       const branch = document.getElementById('cb-branch').value;
       const staff = (document.getElementById('cb-staff').value || '').trim();
       const amount = parseMoney(document.getElementById('cb-amount').value);
+      const cbDiscount = parseMoney(document.getElementById('cb-discount') ? document.getElementById('cb-discount').value : '0');
       const content = (document.getElementById('cb-content').value || '').trim();
       const customer = (document.getElementById('cb-cust').value || '').trim();
       const supplier = (document.getElementById('cb-sup').value || '').trim();
@@ -2888,7 +2894,7 @@
 
       // Tự động trừ công nợ Khách hàng khi Thu
       if (type === 'in' && customer && customer !== 'KL') {
-        let rem = amount;
+        let rem = amount + cbDiscount;
         (state.data.sales || []).filter(s => (s.customer || '').toLowerCase() === customer.toLowerCase() && (s.total - s.paid) > 0).forEach(s => {
           if (rem <= 0) return;
           const owe = s.total - s.paid;
@@ -2896,6 +2902,21 @@
           s.paid += take;
           rem -= take;
         });
+        if (cbDiscount > 0) {
+          state.data.cashbook.unshift({
+            id: 'cb' + Date.now() + 'd',
+            type: 'in',
+            category: 'Kho Vật Liệu',
+            branch,
+            date: new Date().toISOString().slice(0, 10),
+            staff: 'Nội bộ',
+            amount: cbDiscount,
+            content: 'Chiết khấu / Làm tròn tất toán công nợ',
+            customer,
+            receiver: '',
+            note: note || 'Tất toán công nợ KH'
+          });
+        }
       }
       // Tự động trừ công nợ Nhà cung cấp khi Chi
       if (type === 'out' && supplier) {
@@ -5647,14 +5668,29 @@
       sales.forEach(s => { if (s.isReturn) ret += Math.abs(s.total || 0); else { goods += (s.total || 0); paidOrd += (s.paid || 0); } });
       const cashIn = (state.data.cashbook || []).filter(t => t.type === 'in' && (t.customer === c || (t.content || '').includes(c)) && !(t.note && t.note.startsWith('Đơn ')) && !(t.content && t.content.includes('Thu tiền đơn ')) && t.category !== 'Thu tiền cọc HĐ' && !(t.note && t.note.startsWith('Hợp đồng '))).reduce((s, t) => s + (t.amount || 0), 0);
       const bal = Math.max(0, goods - ret) - (paidOrd + cashIn);
+      window._cbCurrentCustDebt = bal > 0 ? Math.round(bal) : 0;
       const absBal = Math.abs(bal);
       const fmtBal = new Intl.NumberFormat('vi-VN').format(Math.round(absBal));
       if (bal > 0) {
-        el.innerHTML = `<span style="color:#dc2626;font-weight:600;">Đang nợ: ${fmtVND(bal)}</span> <button type="button" class="btn btn-outline btn-sm" style="height:20px;padding:0 6px;font-size:10px;margin-left:4px;" onclick="document.getElementById('cb-amount').value='${fmtBal}';document.getElementById('cb-type').value='in';document.getElementById('cb-content').value='Thu công nợ KH';">Điền nhanh</button>`;
+        el.innerHTML = `<span style="color:#dc2626;font-weight:600;">Đang nợ: ${fmtVND(bal)}</span> <button type="button" class="btn btn-outline btn-sm" style="height:20px;padding:0 6px;font-size:10px;margin-left:4px;" onclick="document.getElementById('cb-amount').value='${fmtBal}';document.getElementById('cb-type').value='in';document.getElementById('cb-content').value='Thu công nợ KH';autoFillCbDiscount();">Điền nhanh</button>`;
       } else if (bal < 0) {
         el.innerHTML = `<span style="color:#15803d;font-weight:600;">Khách dư: ${fmtVND(absBal)}</span> <button type="button" class="btn btn-outline btn-sm" style="height:20px;padding:0 6px;font-size:10px;margin-left:4px;" onclick="document.getElementById('cb-amount').value='${fmtBal}';document.getElementById('cb-type').value='out';document.getElementById('cb-content').value='Chi trả tiền thừa HĐ';">Trả tiền thừa</button>`;
       } else {
         el.innerHTML = `<span style="color:var(--muted);">Đã thanh toán đủ (0 ₫)</span>`;
+      }
+    }
+
+    function autoFillCbDiscount() {
+      const discEl = document.getElementById('cb-discount');
+      const amtEl = document.getElementById('cb-amount');
+      const typeEl = document.getElementById('cb-type');
+      if (!discEl || !amtEl || !typeEl || typeEl.value !== 'in') return;
+      const debt = window._cbCurrentCustDebt || 0;
+      const amt = parseMoney(amtEl.value);
+      if (debt > 0 && amt > 0 && amt < debt) {
+        discEl.value = new Intl.NumberFormat('vi-VN').format(debt - amt);
+      } else {
+        discEl.value = '0';
       }
     }
   </script>
