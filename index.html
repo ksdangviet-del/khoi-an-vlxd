@@ -4570,8 +4570,8 @@
       const name = document.getElementById('np-name').value.trim();
       const unit = document.getElementById('np-unit').value.trim() || 'cái';
       const category = document.getElementById('np-cat').value.trim() || 'Khác';
-      const cost = Number(document.getElementById('np-cost').value) || 0;
-      const retail = Number(document.getElementById('np-retail').value) || 0;
+      const cost = parseMoney(document.getElementById('np-cost').value);
+      const retail = parseMoney(document.getElementById('np-retail').value);
       const altUnits = document.getElementById('np-alt').value.trim();
       if (!name) return showToast('Vui lòng nhập Tên hàng hóa!');
       if (editId) {
