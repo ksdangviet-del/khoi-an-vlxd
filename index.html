@@ -4136,7 +4136,7 @@
                       ${cols.project ? `<td>${k.project || '—'}</td>` : ''}
                       ${cols.year ? `<td class="text-center">${k.year}</td>` : ''}
                       <td class="text-center">
-                        <button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px;${k.status==='Hoàn thành'?'background:#dcfce7;color:#15803d;border:1px solid #86efac;':'background:#fef3c7;color:#b45309;border:1px solid #fcd34d;'}" onclick="const c=state.data.customers.find(x=>x.id==='${k.id}');if(c){c.status=(c.status==='Hoàn thành'?'Đang thi công':'Hoàn thành');saveData();renderMain();}">${k.status==='Hoàn thành'?'Hoàn thành':'Đang thi công'}</button>
+                        <button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px;${k.status==='Hoàn thành'?'background:#dcfce7;color:#15803d;border:1px solid #86efac;':'background:#fef3c7;color:#b45309;border:1px solid #fcd34d;'}" onclick="const c=state.data.customers.find(x=>x.id==='${k.id}');if(c){const ns=(c.status==='Hoàn thành'?'Đang thi công':'Hoàn thành');askConfirmDelete('Xác nhận đổi trạng thái khách hàng '+c.name+' sang '+ns+'?',()=>{c.status=ns;saveData();renderMain();});}">${k.status==='Hoàn thành'?'Hoàn thành':'Đang thi công'}</button>
                         ${k.status==='Hoàn thành' && k.debt > 0 ? '<div style="font-size:10px;color:var(--rose);font-weight:700;margin-top:2px;">Nợ đọng</div>' : ''}
                       </td>
                       ${cols.revenue !== false ? `<td class="text-right" style="font-weight:600;color:var(--blue)">${fmtVND(k.rev)}</td>` : ''}
