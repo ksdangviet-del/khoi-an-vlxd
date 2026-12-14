@@ -2185,8 +2185,9 @@
       state.posSubTab = 'pos';
       state.editingSaleId = id;
       state.posBranch = s.branch;
+      state.posUseCommonDep = (s.depositDeducted || 0) > 0;
       state.posForm = {
-        cust: s.customer, batch: s.batch || 'Đợt 1', addr: s.address || '', truck: s.truck || '', paid: s.paid || 0,
+        cust: s.customer, batch: s.batch || 'Đợt 1', addr: s.address || '', truck: s.truck || '', paid: Math.max(0, (s.paid || 0) - (s.depositDeducted || 0)),
         freight: s.freight ? new Intl.NumberFormat('vi-VN').format(s.freight) : '0',
         loading: s.loading ? new Intl.NumberFormat('vi-VN').format(s.loading) : '0',
         loader: s.loader || '',
