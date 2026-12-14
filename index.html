@@ -2380,6 +2380,19 @@
               }
             }
             old.depositDeducted = dedEd;
+          } else if (!useCommonForAll && (old.depositDeducted || 0) > 0) {
+            const ctsEd = (state.data.contracts || []).filter(ct => ct.type === 'contract' && (ct.customer || '').trim().toLowerCase() === customer.toLowerCase());
+            let toRefund = old.depositDeducted || 0;
+            for (const ct of ctsEd) {
+              if (toRefund <= 0) break;
+              const used = ct.commonDepositUsed || 0;
+              if (used > 0) {
+                const giveBack = Math.min(used, toRefund);
+                ct.commonDepositUsed = used - giveBack;
+                toRefund -= giveBack;
+              }
+            }
+            old.depositDeducted = 0;
           }
           old.paid = Math.min(total, paid + (old.depositDeducted || 0));
           state.data.cashbook = (state.data.cashbook || []).filter(c => !(c.staff === 'Nội bộ' && c.note === `Đơn ${old.code}`) && !(c.type === 'in' && ((c.note && c.note.includes(old.code)) || (c.content && c.content.includes(old.code)))));
