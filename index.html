@@ -2364,7 +2364,24 @@
           old.batch = batch; old.truck = truck;
           old.freight = freight; old.loading = loading; old.loader = loader; old.extDriver = extDriver; old.extDriverName = extDriverName;
           old.items = state.posCart.map(c => ({ ...c, total: c.qty * c.price }));
-          old.total = total; old.paid = paid;
+          old.total = total;
+          if (useCommonForAll && !(old.depositDeducted > 0)) {
+            const ctsEd = (state.data.contracts || []).filter(ct => ct.type === 'contract' && (ct.customer || '').trim().toLowerCase() === customer.toLowerCase());
+            let remEd = Math.max(0, total - paid);
+            let dedEd = 0;
+            for (const ct of ctsEd) {
+              if (remEd <= 0) break;
+              const genAvail = (ct.commonDeposit || 0) - (ct.commonDepositUsed || 0);
+              if (genAvail > 0) {
+                const take = Math.min(genAvail, remEd);
+                ct.commonDepositUsed = (ct.commonDepositUsed || 0) + take;
+                remEd -= take;
+                dedEd += take;
+              }
+            }
+            old.depositDeducted = dedEd;
+          }
+          old.paid = Math.min(total, paid + (old.depositDeducted || 0));
           state.data.cashbook = (state.data.cashbook || []).filter(c => !(c.staff === 'Nội bộ' && c.note === `Đơn ${old.code}`) && !(c.type === 'in' && ((c.note && c.note.includes(old.code)) || (c.content && c.content.includes(old.code)))));
           if (paid > 0) state.data.cashbook.unshift({ id: 'cb' + Date.now() + 'p', type: 'in', category: 'Thu tiền hàng', branch: state.posBranch, date: old.date || todayStr, staff: state.currentUser ? state.currentUser.name : 'Tuấn KA', amount: paid, content: `Thu tiền đơn ${old.code} - ${customer}`, receiver: customer, note: `Đơn ${old.code}` });
           if (freight > 0 && truckCenter !== 'Kho Vật Liệu') state.data.cashbook.unshift({ id: 'cb' + Date.now() + 'f', type: 'out', category: 'Kho Vật Liệu', branch: state.posBranch, date: old.date || todayStr, staff: 'Nội bộ', amount: freight, content: 'Cước xe', receiver: truckCenter, note: `Đơn ${old.code}` });
