@@ -6432,6 +6432,84 @@
       a.download = `Tong_Hop_Nhap_Hang_${d.sup.replace(/\s+/g,'_')}.xls`;
       a.click();
     }
+
+    function openLoadingDriverModal() {
+      const map = {};
+      const addEntry = (name, role, amt) => {
+        const key = `${name}|||${role}`;
+        if (!map[key]) map[key] = { name, role, total: 0 };
+        map[key].total += Number(amt || 0);
+      };
+      (state.data.purchases || []).forEach(p => {
+        if ((p.loading || 0) > 0) addEntry(p.loader || 'Thuê ngoài', 'Bốc xếp (Nhập hàng)', p.loading);
+      });
+      (state.data.sales || []).forEach(s => {
+        if ((s.loading || 0) > 0) addEntry(s.loader || 'Thuê ngoài', 'Bốc xếp (Bán hàng)', s.loading);
+        if ((s.extDriver || 0) > 0) addEntry(s.extDriverName || 'Lái ngoài', 'Thuê lái ngoài', s.extDriver);
+      });
+
+      const rows = Object.values(map).map(r => {
+        const paid = (state.data.cashbook || []).filter(c => c.type === 'out' && ((c.receiver || '') === r.name || (c.content || '').includes(`Chi ${r.role}: ${r.name}`))).reduce((s, c) => s + (c.amount || 0), 0);
+        const rem = Math.max(0, r.total - paid);
+        return { ...r, paid, rem };
+      });
+
+      document.getElementById('print-area').innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid var(--border);">
+          <div>
+            <div style="font-size:16px; font-weight:800; color:var(--red);">ĐỐI SOÁT BỐC XẾP & THUÊ LÁI NGOÀI</div>
+            <div style="font-size:12px; color:var(--muted);">Tổng hợp tự động từ cả tab Mua hàng và Bán hàng</div>
+          </div>
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:12px;" border="1">
+          <thead>
+            <tr>
+              <th>Người / Đội</th><th>Loại chi phí</th><th class="text-right">Tổng phát sinh</th><th class="text-right">Đã chi Sổ quỹ</th><th class="text-right">Còn phải trả</th><th class="text-center">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.length === 0 ? `<tr><td colspan="6" class="text-center" style="padding:20px;color:var(--muted);">Chưa có phát sinh Bốc xếp hoặc Thuê lái ngoài nào.</td></tr>` : rows.map(r => `
+              <tr>
+                <td><strong>${r.name}</strong></td>
+                <td><span class="badge badge-hq">${r.role}</span></td>
+                <td class="text-right" style="font-weight:600;">${fmtVND(r.total)}</td>
+                <td class="text-right" style="color:var(--emerald);">${fmtVND(r.paid)}</td>
+                <td class="text-right" style="font-weight:700; color:${r.rem>0?'var(--rose)':'var(--muted)'};">${fmtVND(r.rem)}</td>
+                <td class="text-center">
+                  ${r.rem > 0
+                    ? `<button class="btn btn-primary btn-sm" onclick="payLoadingDriver('${r.name.replace(/'/g,"\\'")}', '${r.role.replace(/'/g,"\\'")}', ${r.rem})">Chi thanh toán</button>`
+                    : `<span style="color:var(--emerald);font-weight:700;">✓ Đã chi đủ</span>`}
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+      document.getElementById('invoice-modal').classList.add('open');
+    }
+
+    function payLoadingDriver(name, role, amount) {
+      const staff = (state.currentUser && state.currentUser.name) || 'Tuấn KA';
+      askConfirmDelete(`Xác nhận lập phiếu Chi ${fmtVND(amount)} cho "${name}" (${role}) từ quỹ "${staff}"?`, () => {
+        if (!state.data.cashbook) state.data.cashbook = [];
+        state.data.cashbook.unshift({
+          id: 'cb_ld_' + Date.now(),
+          type: 'out',
+          category: 'Vận chuyển & Bốc xếp',
+          branch: state.branch === 'cn' ? 'cn' : 'hq',
+          date: new Date().toISOString().slice(0, 10),
+          staff,
+          receiver: name,
+          amount,
+          content: `Chi ${role}: ${name}`,
+          note: 'Chi từ Đối soát Bốc xếp & Thuê lái'
+        });
+        saveData();
+        showToast(`Đã chi ${fmtVND(amount)} cho ${name}!`);
+        openLoadingDriverModal();
+        renderMain();
+      }, 'Xác nhận chi Bốc xếp / Thuê lái', 'Chi ngay');
+    }
   </script>
 </body>
 </html>
