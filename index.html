@@ -6463,14 +6463,15 @@
         if (!qNorm) return true;
         return removeAccents(`${r.name} ${r.role}`.toLowerCase()).includes(qNorm);
       }).map(r => {
+        const isInternal = /^xe\s/i.test(r.name) || /nội bộ/i.test(r.name);
         const paid = (state.data.cashbook || []).filter(c => {
           if (c.type !== 'out' || c.staff === 'Nội bộ') return false;
           if (fDate && (c.date || '') < fDate) return false;
           if (tDate && (c.date || '') > tDate) return false;
           return (c.receiver || '') === r.name || (c.content || '').includes(`Chi ${r.role}: ${r.name}`);
         }).reduce((s, c) => s + (c.amount || 0), 0);
-        const rem = Math.max(0, r.total - paid);
-        return { ...r, paid, rem };
+        const rem = isInternal ? 0 : Math.max(0, r.total - paid);
+        return { ...r, isInternal, paid, rem };
       });
 
       const modalCard = document.querySelector('#invoice-modal .modal');
@@ -6516,9 +6517,11 @@
                   <td class="text-right" style="padding:6px; color:var(--emerald);">${fmtVND(r.paid)}</td>
                   <td class="text-right" style="padding:6px; font-weight:700; color:${r.rem>0?'var(--rose)':'var(--muted)'};">${fmtVND(r.rem)}</td>
                   <td class="text-center" style="padding:6px; white-space:nowrap;">
-                    ${r.rem > 0
-                      ? `<button class="btn btn-primary btn-sm" onclick="payLoadingDriver('${r.name.replace(/'/g,"\\'")}', '${r.role.replace(/'/g,"\\'")}', ${r.rem})">Chi Tuấn KA</button>`
-                      : `<span style="color:var(--emerald);font-weight:700;">✓ Đã chi</span>`}
+                    ${r.isInternal
+                      ? `<span class="badge" style="background:#f1f5f9;color:#475569;">Nội bộ (Không chi quỹ)</span>`
+                      : (r.rem > 0
+                        ? `<button class="btn btn-primary btn-sm" onclick="payLoadingDriver('${r.name.replace(/'/g,"\\'")}', '${r.role.replace(/'/g,"\\'")}', ${r.rem})">Chi Tuấn KA</button>`
+                        : `<span style="color:var(--emerald);font-weight:700;">✓ Đã chi</span>`)}
                   </td>
                 </tr>
               `).join('')}
