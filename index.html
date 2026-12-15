@@ -213,6 +213,60 @@
       .branch-switcher { width: 100%; overflow-x: auto; }
       .branch-btn { flex: 1; text-align: center; }
     }
+
+    .top-menu-btn { display: none; }
+    .mob-fab { position: relative; top: -18px; width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff; background: #16a34a; color: #fff; box-shadow: 0 6px 16px rgba(22,163,74,.45); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; cursor: pointer; flex: 0 0 auto; margin: 0 10px; }
+    .mob-fab.active { background: #15803d; }
+    #mob-drawer { display: none; position: fixed; inset: 0; z-index: 70; background: rgba(15,23,42,.55); }
+    #mob-drawer.open { display: block; }
+    #mob-drawer .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 18px 18px 0 0; padding: 16px; max-height: 80vh; overflow-y: auto; }
+    #mob-drawer .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    #mob-drawer .item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 6px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; text-align: center; }
+    #mob-drawer .item.active { border-color: var(--accent); color: var(--accent); }
+    @media (max-width: 768px) {
+      .top-menu-btn { display: inline-flex; }
+      #top-pos-btn, #top-cb-btn, #top-inv-btn { display: none !important; }
+      .topbar { flex-wrap: wrap; gap: 8px; }
+      .topbar > div { min-width: 0; max-width: 100%; }
+      .top-mid { flex: 1 1 100% !important; order: 3; justify-content: flex-start !important; }
+      .branch-switcher { overflow: visible !important; width: auto !important; }
+      .pos-grid { grid-template-columns: 1fr !important; }
+      .branch-switcher { flex-wrap: wrap; max-width: 100%; }
+      .bottom-nav { background: #fff; border-top: 1px solid #e2e8f0; overflow: visible; }
+      .bottom-btn { color: #64748b; font-size: 11px; }
+      .input, .select { font-size: 16px; }
+      .main-content { max-width: 100vw; overflow-x: hidden; }
+      /* Mobile polish: không cắt chữ, các ô cùng hàng/cùng độ rộng */
+      .main-content [style*="grid-template-columns"] { grid-template-columns: 1fr 1fr !important; }
+      .main-content [style*="grid-template-columns:1fr;"], .main-content .form-2, .main-content .grid-2, .main-content .stats-4 { grid-template-columns: 1fr !important; }
+      .main-content [style*="display:flex"], .main-content [style*="display: flex"] { flex-wrap: wrap; }
+      .main-content .pos-quick[style*="grid-template-columns"] { grid-template-columns: 1fr !important; max-height: 260px !important; overflow-x: hidden; }
+      .main-content input.input:not([type="date"])[style*="width"], .main-content select.select[style*="width"] { width: 100% !important; }
+      .main-content [style*="auto-fit"], .main-content .pos-grid[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
+      .main-content input[type="date"] { min-width: 0; width: calc(100% - 44px) !important; }
+      .main-content .card, .main-content .stat-card { min-width: 0; }
+      .main-content .card-title { white-space: normal; }
+      .main-content .input, .main-content .select { min-width: 0; width: 100%; height: 42px; }
+      .main-content .btn { height: 40px; }
+      .main-content .btn-sm { height: 34px; }
+      .main-content label, .main-content .form-label { white-space: normal; }
+      /* Bảng -> thẻ trên điện thoại */
+      .main-content table.mcards, .main-content table.mcards tbody { display: block; width: 100%; }
+      .main-content table.mcards thead { display: none; }
+      .main-content table.mcards tr { display: block; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+      .main-content table.mcards td { display: flex !important; justify-content: space-between; align-items: center; gap: 12px; padding: 5px 0 !important; border: none !important; text-align: right !important; white-space: normal !important; font-size: 13px; }
+      .main-content table.mcards td::before { content: attr(data-label); font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; text-align: left; flex: 0 0 38%; }
+      .main-content table.mcards td:empty, .main-content table.mcards td[data-label=""]::before { display: none; }
+      .main-content table.mcards td[colspan] { display: block !important; text-align: center !important; }
+      .main-content table.mcards td[colspan]::before { display: none; }
+      .table-wrap, .main-content [style*="overflow-x:auto"] { overflow-x: visible !important; }
+      .topbar { align-items: center; }
+      .page-title { font-size: 17px; white-space: nowrap; }
+      #notif-btn { font-size: 0 !important; width: 34px; padding: 0; justify-content: center; }
+      #notif-btn svg { margin: 0 !important; }
+      .branch-btn { flex: 1 1 auto; }
+      .top-mid .select, .top-mid .input { width: auto; min-width: 90px; flex: 1; }
+    }
     @media print {
       @page { size: A4 portrait; margin: 12mm; }
       html, body { background: #ffffff !important; }
@@ -284,11 +338,13 @@
     <div class="main-wrapper">
       <header class="topbar">
         <div style="display:flex; align-items:center; gap:10px;">
+          <button class="btn btn-outline top-menu-btn" onclick="openMobDrawer()" style="padding:0 10px;font-size:18px;" aria-label="Menu">☰</button>
           <h1 id="page-title" class="page-title">Tổng quan</h1>
         </div>
-        <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; flex:1;">
+        <div class="top-mid" style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; flex:1;">
           <div class="branch-switcher" id="branch-switcher"></div>
           <button id="top-pos-btn" class="btn btn-primary btn-sm" onclick="state.posSubTab='pos';switchTab('pos');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>+ Tạo đơn (POS)</button>
+          <button id="top-cb-btn" class="btn btn-outline btn-sm" onclick="switchTab('cashbook');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;border-color:#16a34a;color:#16a34a;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Sổ quỹ</button>
           <button id="top-inv-btn" class="btn btn-outline btn-sm" onclick="switchTab('invoices');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;border-color:#dc2626;color:#dc2626;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>Hoá đơn</button>
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
@@ -655,6 +711,8 @@
       const topPos = document.getElementById('top-pos-btn');
       const topInv = document.getElementById('top-inv-btn');
       if (topPos) topPos.style.display = hasPerm(state.currentUser, 'pos') ? 'inline-flex' : 'none';
+      const topCb = document.getElementById('top-cb-btn');
+      if (topCb) topCb.style.display = hasPerm(state.currentUser, 'cashbook') ? 'inline-flex' : 'none';
       if (topInv) topInv.style.display = hasPerm(state.currentUser, 'invoices') ? 'inline-flex' : 'none';
       const allowed = ALL_NAVS.filter(n => hasPerm(state.currentUser, n.perm));
       document.getElementById('desktop-nav').innerHTML = allowed.map(n => `
@@ -662,11 +720,21 @@
           <span>${n.icon}</span><span>${n.label}</span>
         </button>
       `).join('');
-      document.getElementById('mobile-nav').innerHTML = allowed.map(n => `
-        <button class="bottom-btn ${state.tab === n.id ? 'active' : ''}" onclick="switchTab('${n.id}')">
-          <span style="font-size:18px;">${n.icon}</span><span>${n.label}</span>
-        </button>
-      `).join('');
+      const hp = id => hasPerm(state.currentUser, id);
+      const mb = (tab, perm, label, icoSvg, pre) => hp(perm) ? `<button class="bottom-btn ${state.tab === tab ? 'active' : ''}" onclick="${pre||''}switchTab('${tab}')"><span style="font-size:20px;">${icoSvg}</span><span>${label}</span></button>` : '';
+      const ic = n => (ALL_NAVS.find(x => x.id === n) || {}).icon || '';
+      document.getElementById('mobile-nav').innerHTML =
+        mb('pos', 'pos', 'Tạo đơn', ic('pos'), "state.posSubTab='pos';") +
+        (hp('cashbook') ? `<button class="mob-fab ${state.tab === 'cashbook' ? 'active' : ''}" onclick="switchTab('cashbook')"><span style="font-size:24px;line-height:1;">＋</span><span>Sổ quỹ</span></button>` : '') +
+        mb('invoices', 'invoices', 'Hoá đơn', ic('invoices'));
+    }
+
+    function openMobDrawer() {
+      let d = document.getElementById('mob-drawer');
+      if (!d) { d = document.createElement('div'); d.id = 'mob-drawer'; d.onclick = e => { if (e.target === d) d.classList.remove('open'); }; document.body.appendChild(d); }
+      const allowed = ALL_NAVS.filter(n => hasPerm(state.currentUser, n.perm));
+      d.innerHTML = `<div class="sheet"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><b>Menu</b><button class="btn btn-outline btn-sm" onclick="document.getElementById('mob-drawer').classList.remove('open')">Đóng</button></div><div class="grid">${allowed.map(n => `<div class="item ${state.tab === n.id ? 'active' : ''}" onclick="document.getElementById('mob-drawer').classList.remove('open');switchTab('${n.id}')"><span style="font-size:22px;">${n.icon}</span><span>${n.label}</span></div>`).join('')}</div><button class="btn btn-primary" style="width:100%;margin-top:14px;" onclick="logout()">Thoát</button></div>`;
+      d.classList.add('open');
     }
 
     function renderMain() {
@@ -862,11 +930,22 @@
             </div>
 
             <div class="card">
-              <div class="card-header"><span class="card-title">Hiệu quả Đội Xe Công Ty (Gồm lương & dầu/sửa)</span></div>
+              <div class="card-header"><span class="card-title">Hiệu quả Bộ phận (Kho & Đội Xe)</span></div>
               <div class="table-scroll">
                 <table style="font-size:12px;">
-                  <thead><tr><th>Xe / Thiết bị</th><th class="text-right">Doanh thu</th><th class="text-right">Chi phí</th><th class="text-right">Lợi nhuận</th></tr></thead>
+                  <thead><tr><th>Bộ phận / Xe</th><th class="text-right">Doanh thu</th><th class="text-right">Chi phí</th><th class="text-right">Lợi nhuận</th></tr></thead>
                   <tbody>
+                    ${(() => {
+                      const khoCashExp = cash.filter(c => c.type === 'out' && c.category === 'Kho Vật Liệu' && c.staff !== 'Nội bộ').reduce((s, c) => s + (c.amount || 0), 0);
+                      const khoExp = totalCost + khoCashExp;
+                      const khoNet = totalRev - khoExp;
+                      return `<tr style="background:#f8fafc;">
+                        <td><strong>Kho Vật Liệu (Bán hàng)</strong></td>
+                        <td class="text-right" style="color:var(--emerald)">${fmtVND(totalRev)}</td>
+                        <td class="text-right" style="color:var(--rose)">${fmtVND(khoExp)}</td>
+                        <td class="text-right" style="font-weight:700;color:${khoNet>=0?'var(--blue)':'var(--rose)'}">${fmtVND(khoNet)}</td>
+                      </tr>`;
+                    })()}
                     ${FLEET.map(f => {
                       const d = fleetMap[f]; const net = d.rev - d.exp;
                       return `<tr>
@@ -1801,7 +1880,7 @@
               </div>
             </div>
           ` : `
-          <div style="display:grid; grid-template-columns: 1.35fr 1fr; gap:14px; align-items:start;">
+          <div class="pos-grid" style="display:grid; grid-template-columns: 1.35fr 1fr; gap:14px; align-items:start;">
             <div style="display:flex; flex-direction:column; gap:12px; min-width:0;">
             <div class="card">
               <div class="card-header">
@@ -1823,7 +1902,7 @@
                 const title = q ? `Kết quả tìm kiếm (${listToShow.length})` : (cat !== 'all' ? `Nhóm: ${cat} (${listToShow.length})` : 'Hàng bán chạy (Ghim cố định)');
                 return `
                   <div style="font-size:11px; font-weight:700; color:var(--muted); margin-bottom:6px; text-transform:uppercase;">${title}</div>
-                  <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; max-height:165px; overflow-y:auto; padding-right:2px;">
+                  <div class="pos-quick" style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; max-height:165px; overflow-y:auto; padding-right:2px;">
                     ${listToShow.length === 0 ? '<div style="grid-column:1/-1;font-size:12px;color:var(--muted);padding:12px 0;text-align:center;">Không tìm thấy mặt hàng nào.</div>' : listToShow.map(p => {
                       const stock = state.posBranch === 'hq' ? p.stockHQ : p.stockCN;
                       const price = p.retail || 0;
@@ -2637,6 +2716,13 @@
 
       const emps = state.data.employees || [{ name: 'Tuấn KA' }, { name: 'Phí KA' }, { name: 'Thắng KA2' }, { name: 'Bảo KA' }, { name: 'Thường KA' }];
       const custs = state.data.customers || [];
+      if (!state.data.suppliers) {
+        state.data.suppliers = [
+          { id: 'ncc1', code: 'NCC-001', name: 'NCC Thành Sơn', group: 'Nhà máy', phone: '0903 111 222' },
+          { id: 'ncc2', code: 'NCC-002', name: 'Đại lý Thép Hòa Phát', group: 'Đại lý cấp 1', phone: '0904 333 444' },
+          { id: 'ncc3', code: 'NCC-003', name: 'Bãi Cát Đá Quảng Yên', group: 'Bãi vật liệu', phone: '0912 555 666' }
+        ];
+      }
       const sups = state.data.suppliers || [];
       const cbTab = state.cbFormTab || 'cust';
       const isAdmin = state.currentUser && (state.currentUser.role === 'Admin' || state.currentUser.scope === 'all' || (state.currentUser.perms && state.currentUser.perms.users));
@@ -2778,7 +2864,7 @@
                   <button type="button" class="btn btn-sm ${cbStaff==='Nội bộ'?'btn-primary':'btn-outline'}" style="${cbStaff==='Nội bộ'?'':'color:#0f172a;'}" onclick="state.cbStaff='Nội bộ';renderMain()">Nội bộ (Không qua quỹ)</button>
                 </div>
               </div>
-              <div style="display:inline-flex; background:#e2e8f0; padding:3px; border-radius:8px; gap:3px;">
+              <div style="display:inline-flex; flex-wrap:wrap; max-width:100%; background:#e2e8f0; padding:3px; border-radius:8px; gap:3px;">
                 <button type="button" class="btn btn-sm ${cbTab==='cust'?'btn-primary':'btn-outline'}" style="border:none;padding:5px 12px;font-size:12px;" onclick="state.cbFormTab='cust';renderMain()">Khách hàng</button>
                 <button type="button" class="btn btn-sm ${cbTab==='sup'?'btn-primary':'btn-outline'}" style="border:none;padding:5px 12px;font-size:12px;" onclick="state.cbFormTab='sup';renderMain()">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp</button>
                 <button type="button" class="btn btn-sm ${cbTab==='internal'?'btn-primary':'btn-outline'}" style="border:none;padding:5px 12px;font-size:12px;" onclick="state.cbFormTab='internal';renderMain()">Xe công ty & Nội bộ</button>
@@ -2786,35 +2872,40 @@
             </div>
             <div class="form-grid">
               ${cbTab === 'cust' ? `
-                <div class="form-2">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
                   <div>
                     <label class="form-label">Loại phiếu</label>
-                    <select id="cb-type" class="select">
+                    <select id="cb-type" class="select" style="height:38px;">
                       <option value="in" selected>Phiếu Thu (+)</option>
                       <option value="out">Phiếu Chi (-)</option>
                     </select>
                   </div>
                   <div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
-                      <label class="form-label" style="margin:0;">Khách hàng (Tự động trừ công nợ)</label>
-                      <select class="select" style="width:auto;height:22px;padding:0 6px;font-size:11px;" onchange="state.cbCustGrp=this.value;renderMain()">
-                        <option value="all">Tất cả nhóm</option>
-                        ${[...new Set(custs.map(k => k.group).filter(Boolean))].map(g => `<option value="${g}" ${state.cbCustGrp===g?'selected':''}>${g}</option>`).join('')}
-                      </select>
-                    </div>
-                    <input id="cb-cust" list="cb-cust-list" class="input" oninput="updateCbCustHint(this.value)" onchange="updateCbCustHint(this.value)" placeholder="Chọn hoặc gõ tên KH / KL..." />
+                    <label class="form-label">Nhóm khách hàng</label>
+                    <select class="select" style="height:38px;" onchange="state.cbCustGrp=this.value;renderMain()">
+                      <option value="all">Tất cả nhóm</option>
+                      ${[...new Set(custs.map(k => k.group).filter(Boolean))].map(g => `<option value="${g}" ${state.cbCustGrp===g?'selected':''}>${g}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="form-label">Khách hàng (Tự động trừ công nợ)</label>
+                    <input id="cb-cust" list="cb-cust-list" class="input" style="height:38px;" oninput="updateCbCustHint(this.value)" onchange="updateCbCustHint(this.value)" placeholder="Chọn hoặc gõ tên KH / KL..." />
                     <datalist id="cb-cust-list"><option value="KL"></option>${custs.filter(k => !state.cbCustGrp || state.cbCustGrp==='all' || k.group===state.cbCustGrp).map(k => `<option value="${k.name}"></option>`).join('')}</datalist>
                     <div id="cb-cust-hint" style="font-size:11px;margin-top:4px;min-height:16px;"></div>
                   </div>
                 </div>
-                <div class="form-2">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
                   <div>
                     <label class="form-label">Số tiền (₫)</label>
-                    <input id="cb-amount" type="text" inputmode="numeric" class="input" placeholder="0" oninput="formatMoneyEl(this); if(typeof autoFillCbDiscount==='function') autoFillCbDiscount();" />
+                    <input id="cb-amount" type="text" inputmode="numeric" class="input" style="height:38px;" placeholder="0" oninput="formatMoneyEl(this); if(typeof autoFillCbDiscount==='function') autoFillCbDiscount();" />
+                  </div>
+                  <div>
+                    <label class="form-label">Chiết khấu / Làm tròn nợ (₫)</label>
+                    <input id="cb-discount" type="text" inputmode="numeric" class="input" style="height:38px;" placeholder="0 (Chỉ trừ công nợ KH)" value="0" oninput="formatMoneyEl(this)" title="Không cộng vào tiền mặt quỹ, chỉ trừ công nợ KH" />
                   </div>
                   <div>
                     <label class="form-label">Nội dung thu / chi</label>
-                    <input id="cb-content" list="cb-content-cust" class="input" value="Thu công nợ KH" />
+                    <input id="cb-content" list="cb-content-cust" class="input" style="height:38px;" value="Thu công nợ KH" />
                     <datalist id="cb-content-cust">
                       <option value="Thu công nợ KH"></option>
                       <option value="Khách đặt tiền"></option>
@@ -2823,41 +2914,37 @@
                     </datalist>
                   </div>
                 </div>
-                <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <label class="form-label" style="margin:0;font-size:12px;">Chiết khấu / Làm tròn tất toán nợ (₫):</label>
-                  <input id="cb-discount" type="text" inputmode="numeric" class="input" style="width:160px;" placeholder="0" value="0" oninput="formatMoneyEl(this)" />
-                  <span style="font-size:11px;color:var(--muted);">(Không cộng vào tiền mặt quỹ, chỉ trừ công nợ KH)</span>
-                </div>
               ` : cbTab === 'sup' ? `
-                <div class="form-2">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
                   <div>
                     <label class="form-label">Loại phiếu</label>
-                    <select id="cb-type" class="select">
+                    <select id="cb-type" class="select" style="height:38px;">
                       <option value="in">Phiếu Thu (+)</option>
                       <option value="out" selected>Phiếu Chi (-)</option>
                     </select>
                   </div>
                   <div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
-                      <label class="form-label" style="margin:0;">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp (Tự động trừ công nợ)</label>
-                      <select class="select" style="width:auto;height:22px;padding:0 6px;font-size:11px;" onchange="state.cbSupGrp=this.value;renderMain()">
-                        <option value="all">Tất cả nhóm</option>
-                        ${[...new Set(sups.map(s => s.group).filter(Boolean))].map(g => `<option value="${g}" ${state.cbSupGrp===g?'selected':''}>${g}</option>`).join('')}
-                      </select>
-                    </div>
-                    <input id="cb-sup" list="cb-sup-list" class="input" oninput="updateCbSupHint(this.value)" onchange="updateCbSupHint(this.value)" placeholder="Chọn hoặc gõ tên NCC..." />
+                     <label class="form-label">Nhóm nhà cung cấp</label>
+                     <select class="select" style="height:38px;" onchange="state.cbSupGrp=this.value;renderMain()">
+                       <option value="all">Tất cả nhóm</option>
+                       ${[...new Set(sups.map(s => s.group).filter(Boolean))].map(g => `<option value="${g}" ${state.cbSupGrp===g?'selected':''}>${g}</option>`).join('')}
+                     </select>
+                   </div>
+                   <div>
+                     <label class="form-label">Nhà cung cấp (Tự động trừ công nợ)</label>
+                     <input id="cb-sup" list="cb-sup-list" class="input" style="height:38px;" oninput="updateCbSupHint(this.value)" onchange="updateCbSupHint(this.value)" placeholder="Chọn hoặc gõ tên NCC..." />
                     <datalist id="cb-sup-list">${sups.filter(s => !state.cbSupGrp || state.cbSupGrp==='all' || s.group===state.cbSupGrp).map(s => `<option value="${s.name}"></option>`).join('')}</datalist>
                     <div id="cb-sup-hint" style="font-size:11px;margin-top:4px;min-height:16px;"></div>
                   </div>
                 </div>
-                <div class="form-2">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
                   <div>
                     <label class="form-label">Số tiền (₫)</label>
-                    <input id="cb-amount" type="text" inputmode="numeric" class="input" placeholder="0" oninput="formatMoneyEl(this)" />
+                    <input id="cb-amount" type="text" inputmode="numeric" class="input" style="height:38px;" placeholder="0" oninput="formatMoneyEl(this)" />
                   </div>
                   <div>
                     <label class="form-label">Nội dung chi</label>
-                    <input id="cb-content" list="cb-content-sup" class="input" value="Thanh toán công nợ NCC" />
+                    <input id="cb-content" list="cb-content-sup" class="input" style="height:38px;" value="Thanh toán công nợ NCC" />
                     <datalist id="cb-content-sup">
                       <option value="Thanh toán công nợ NCC"></option>
                       <option value="Đặt cọc NCC"></option>
@@ -2868,33 +2955,34 @@
                 <input type="hidden" id="cb-cust" value="" />
                 <input type="hidden" id="cb-recv" value="" />
               ` : `
-                <div class="form-2">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
                   <div>
                     <label class="form-label">Loại phiếu</label>
-                    <select id="cb-type" class="select">
+                    <select id="cb-type" class="select" style="height:38px;">
                       <option value="in">Phiếu Thu (+)</option>
                       <option value="out" selected>Phiếu Chi (-)</option>
                     </select>
                   </div>
                   <div>
                     <label class="form-label">Hạng mục (Xe / Bộ phận / Công ty)</label>
-                    <select id="cb-cat" class="select">${COST_CENTERS_14.map(cc => `<option value="${cc}">${cc}</option>`).join('')}</select>
+                    <select id="cb-cat" class="select" style="height:38px;">${COST_CENTERS_14.map(cc => `<option value="${cc}">${cc}</option>`).join('')}</select>
                   </div>
                 </div>
-                <div class="form-2">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
                   <div>
                     <label class="form-label">Số tiền (₫)</label>
-                    <input id="cb-amount" type="text" inputmode="numeric" class="input" placeholder="0" oninput="formatMoneyEl(this)" />
+                    <input id="cb-amount" type="text" inputmode="numeric" class="input" style="height:38px;" placeholder="0" oninput="formatMoneyEl(this)" />
                   </div>
                   <div>
                     <label class="form-label">Bên nhận (Nội bộ: xe nhận cước / NV)</label>
-                    <input id="cb-recv" list="cb-recv-list" class="input" placeholder="VD: Xe Ba Bánh, Xe Nâng, Bảo KA..." />
+                    <input id="cb-recv" list="cb-recv-list" class="input" style="height:38px;" placeholder="VD: Xe Ba Bánh, Xe Nâng, Bảo KA..." />
                     <datalist id="cb-recv-list">${COST_CENTERS_14.map(cc => `<option value="${cc}"></option>`).join('')}${emps.map(e => `<option value="${e.name}"></option>`).join('')}</datalist>
                   </div>
                 </div>
-                <div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+<div>
                   <label class="form-label">Nội dung thu / chi</label>
-                  <input id="cb-content" list="cb-content-int" class="input" placeholder="VD: Cước xe, Đổ dầu, Sửa xe, Ứng lương..." />
+                  <input id="cb-content" list="cb-content-int" class="input" style="height:38px;" placeholder="VD: Cước xe, Đổ dầu, Sửa xe, Ứng lương..." />
                   <datalist id="cb-content-int">
                     <option value="Cước xe"></option>
                     <option value="Bốc xỉ"></option>
@@ -2910,14 +2998,19 @@
                     <option value="Chi phí khác"></option>
                   </datalist>
                 </div>
+                <div>
+                  <label class="form-label">Ghi chú (số lít dầu, số xe...)</label>
+                  <input id="cb-note" class="input" style="height:38px;" placeholder="VD: 40l, Tiền điện..." />
+                </div>
+                </div>
                 <input type="hidden" id="cb-cust" value="" />
                 <input type="hidden" id="cb-sup" value="" />
               `}
 
-              <div>
+              ${cbTab === 'internal' ? '' : `<div>
                 <label class="form-label">Ghi chú (số lít dầu, số xe...)</label>
                 <input id="cb-note" class="input" placeholder="VD: 40l, Tiền điện..." />
-              </div>
+              </div>`}
               <input type="hidden" id="cb-staff" value="${cbStaff}" />
               <input type="hidden" id="cb-branch" value="${state.branch==='cn'?'cn':'hq'}" />
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -6584,6 +6677,33 @@
         renderMain();
       }, 'Xác nhận chi từ quỹ Tuấn KA', 'Chi ngay');
     }
-  </script>
+  
+    (function setupMobileCards() {
+      function decorate() {
+        const mc = document.getElementById('main-content');
+        if (!mc) return;
+        const mob = window.matchMedia('(max-width: 768px)').matches;
+        mc.querySelectorAll('table').forEach(t => {
+          if (!mob) { t.classList.remove('mcards'); return; }
+          const ths = t.querySelectorAll('thead th');
+          if (ths.length < 4 || t.classList.contains('mcards')) return;
+          const labels = Array.from(ths).map(th => (th.textContent || '').trim());
+          t.querySelectorAll('tbody tr').forEach(tr => {
+            Array.from(tr.children).forEach((td, i) => { if (!td.hasAttribute('colspan')) td.setAttribute('data-label', labels[i] || ''); });
+          });
+          t.classList.add('mcards');
+        });
+      }
+      let tm = null;
+      const start = () => {
+        const mc = document.getElementById('main-content');
+        if (!mc) return setTimeout(start, 300);
+        new MutationObserver(() => { clearTimeout(tm); tm = setTimeout(decorate, 30); }).observe(mc, { childList: true, subtree: true });
+        window.addEventListener('resize', () => { mc.querySelectorAll('table.mcards').forEach(t => t.classList.remove('mcards')); decorate(); });
+        decorate();
+      };
+      start();
+    })();
+</script>
 </body>
 </html>
