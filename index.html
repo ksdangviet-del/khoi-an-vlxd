@@ -288,8 +288,8 @@
         </div>
         <div style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; flex:1;">
           <div class="branch-switcher" id="branch-switcher"></div>
-          <button class="btn btn-primary btn-sm" onclick="state.posSubTab='pos';switchTab('pos');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>+ Tạo đơn (POS)</button>
-          <button class="btn btn-outline btn-sm" onclick="switchTab('invoices');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;border-color:#dc2626;color:#dc2626;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>Hoá đơn</button>
+          <button id="top-pos-btn" class="btn btn-primary btn-sm" onclick="state.posSubTab='pos';switchTab('pos');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>+ Tạo đơn (POS)</button>
+          <button id="top-inv-btn" class="btn btn-outline btn-sm" onclick="switchTab('invoices');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;border-color:#dc2626;color:#dc2626;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>Hoá đơn</button>
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
           <button class="btn btn-outline btn-sm" id="notif-btn" onclick="enableBrowserNotifications()" title="Bật âm báo & thông báo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Bật thông báo</button>
@@ -495,7 +495,8 @@
       { id: 'cashbook', perm: 'cashbook', label: 'Sổ quỹ', icon: svgIco('<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>') },
       { id: 'employees', perm: 'employees', label: 'Nhân viên', icon: svgIco('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>') },
       { id: 'admin', perm: 'admin', label: 'Phân quyền', icon: svgIco('<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>') },
-      { id: 'audit', perm: 'audit', label: 'Kiểm toán', icon: svgIco('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>') }
+      { id: 'audit', perm: 'audit', label: 'Kiểm toán', icon: svgIco('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>') },
+      { id: 'portal', perm: 'portal', label: 'Cổng Khách Hàng', icon: svgIco('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>') }
     ];
 
     function loadData() {
@@ -539,6 +540,7 @@
       if (perm === 'invoices') return !!user.perms.pos;
       if (perm === 'employees') return !!user.perms.cashbook;
       if (perm === 'audit') return !!user.perms.admin;
+      if (perm === 'portal') return !!user.perms.admin;
       return true;
     }
 
@@ -650,6 +652,10 @@
     }
 
     function renderNavs() {
+      const topPos = document.getElementById('top-pos-btn');
+      const topInv = document.getElementById('top-inv-btn');
+      if (topPos) topPos.style.display = hasPerm(state.currentUser, 'pos') ? 'inline-flex' : 'none';
+      if (topInv) topInv.style.display = hasPerm(state.currentUser, 'invoices') ? 'inline-flex' : 'none';
       const allowed = ALL_NAVS.filter(n => hasPerm(state.currentUser, n.perm));
       document.getElementById('desktop-nav').innerHTML = allowed.map(n => `
         <button class="nav-btn ${state.tab === n.id ? 'active' : ''}" onclick="switchTab('${n.id}')">
@@ -678,6 +684,7 @@
       else if (state.tab === 'employees') renderEmployees(el);
       else if (state.tab === 'admin') renderAdminPermissions(el);
       else if (state.tab === 'audit') renderAuditLog(el);
+      else if (state.tab === 'portal') renderCustomerPortal(el);
     }
 
     function renderKeepFocus(id) {
@@ -734,7 +741,7 @@
       // Cơ cấu chi phí cho Biểu đồ tròn SVG
       const expGroups = [
         { label: 'Giá vốn hàng hóa', val: totalCost, color: '#3b82f6' },
-        { label: 'Lương & Thưởng NV', val: cash.filter(c => c.type === 'out' && /lương/i.test(c.content || '')).reduce((s, c) => s + (c.amount || 0), 0), color: '#10b981' },
+        { label: 'Lương, Bảo hiểm & Thưởng NV', val: cash.filter(c => c.type === 'out' && (/lương|bảo hiểm|đóng bh/i.test(c.content || '') || c.category === 'Bảo hiểm')).reduce((s, c) => s + (c.amount || 0), 0), color: '#10b981' },
         { label: 'Dầu & Sửa chữa xe', val: cash.filter(c => c.type === 'out' && /dầu|sửa|đăng kiểm/i.test(c.content || '')).reduce((s, c) => s + (c.amount || 0), 0), color: '#f59e0b' },
         { label: 'Văn phòng, Lãi & Khác', val: 0, color: '#ef4444' }
       ];
@@ -1234,8 +1241,19 @@
     }
 
     function openConsolidatedStatementModal(selectedCust, selectedBatches) {
-      const custs = Array.from(new Set((state.data.sales || []).map(s => s.customer).filter(Boolean))).sort();
-      if (custs.length === 0) return showToast('Chưa có dữ liệu khách hàng trong hoá đơn!');
+      let custs = Array.from(new Set((state.data.sales || []).map(s => s.customer).filter(Boolean))).sort();
+      const uScope = state.currentUser && state.currentUser.custScope;
+      if (uScope && uScope !== 'all') {
+        if (uScope.startsWith('group:')) {
+          const gName = uScope.slice(6);
+          const allowedNames = new Set((state.data.customers || []).filter(c => (c.group || '') === gName).map(c => c.name));
+          custs = custs.filter(name => allowedNames.has(name));
+        } else if (uScope.startsWith('cust:')) {
+          const cName = uScope.slice(5);
+          custs = custs.filter(name => name === cName);
+        }
+      }
+      if (custs.length === 0) return showToast('Chưa có dữ liệu khách hàng trong phạm vi được phép!');
       const cust = selectedCust || (state.invCust && state.invCust !== 'all' ? state.invCust : custs[0]);
       const custSales = (state.data.sales || []).filter(s => s.customer === cust && (state.branch === 'all' || s.branch === state.branch)).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
       const batches = Array.from(new Set(custSales.map(s => s.batch || 'Đợt 1')));
@@ -3137,7 +3155,8 @@
                     <th class="text-center">Bán hàng</th><th class="text-center">Hoá đơn</th>
                     <th class="text-center">Kho hàng</th><th class="text-center">Sổ quỹ</th>
                     <th class="text-center">Nhân viên</th><th class="text-center">Phân quyền</th>
-                    <th class="text-center">Kiểm toán</th><th class="text-right">Thao tác</th>
+                    <th class="text-center">Kiểm toán</th><th class="text-center">Cổng KH</th>
+                    <th>Phạm vi KH / Nhóm</th><th class="text-right">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3167,14 +3186,21 @@
                           <option value="cn" ${u.scope==='cn'?'selected':''}>Chỉ Chi nhánh</option>
                         </select>
                       </td>
-                      ${['overview', 'shareholders', 'customers', 'products', 'purchases', 'contracts', 'pos', 'invoices', 'stock', 'cashbook', 'employees', 'admin', 'audit'].map(p => {
-                        const checked = u.perms[p] !== undefined ? !!u.perms[p] : (p === 'invoices' ? !!u.perms.pos : (p === 'employees' ? !!u.perms.cashbook : (p === 'audit' ? !!u.perms.admin : true)));
+                      ${['overview', 'shareholders', 'customers', 'products', 'purchases', 'contracts', 'pos', 'invoices', 'stock', 'cashbook', 'employees', 'admin', 'audit', 'portal'].map(p => {
+                        const checked = u.perms[p] !== undefined ? !!u.perms[p] : (p === 'invoices' ? !!u.perms.pos : (p === 'employees' ? !!u.perms.cashbook : (p === 'audit' || p === 'portal' ? !!u.perms.admin : true)));
                         return `
                         <td class="text-center">
                           <input type="checkbox" ${checked?'checked':''} ${u.username==='viet' && p==='admin' ? 'disabled' : ''}
                             onchange="toggleUserPerm(${idx}, '${p}', this.checked)" style="width:16px; height:16px; cursor:pointer;" />
                         </td>
                       `; }).join('')}
+                      <td>
+                        <select class="select" style="width:auto; padding:4px 8px; font-size:12px; max-width:160px;" onchange="updateUserCustScope(${idx}, this.value)">
+                          <option value="all" ${(!u.custScope || u.custScope==='all')?'selected':''}>Tất cả KH</option>
+                          ${Array.from(new Set((state.data.customers || []).map(c => c.group).filter(Boolean))).map(g => `<option value="group:${g}" ${u.custScope===('group:'+g)?'selected':''}>Nhóm: ${g}</option>`).join('')}
+                          ${(state.data.customers || []).map(c => `<option value="cust:${c.name}" ${u.custScope===('cust:'+c.name)?'selected':''}>KH: ${c.name}</option>`).join('')}
+                        </select>
+                      </td>
                       <td class="text-right" style="white-space:nowrap;">
                         <button class="btn btn-outline btn-sm" onclick="editUserInfo(${idx})">Sửa / Đổi MK</button>
                         ${u.username !== 'viet' ? `<button class="btn btn-outline btn-sm" style="color:var(--rose); border-color:#fecaca; margin-left:4px;" onclick="deleteUserAccount(${idx})">Xóa</button>` : ''}
@@ -3312,11 +3338,21 @@
       e.preventDefault();
       const idx = Number(document.getElementById('edit-user-idx').value);
       const u = state.data.users[idx];
+      const oldName = u.name;
       const newName = document.getElementById('edit-user-name').value.trim();
       const newPass = document.getElementById('edit-user-pass').value.trim();
-      if (newName) u.name = newName;
+      if (newName) {
+        u.name = newName;
+        if (oldName && oldName !== newName) {
+          (state.data.cashbook || []).forEach(c => {
+            if (c.staff === oldName) c.staff = newName;
+          });
+          if (state.cbStaff === oldName) state.cbStaff = newName;
+        }
+      }
       if (newPass) u.pass = newPass;
       if (state.currentUser && state.currentUser.id === u.id) {
+        state.currentUser.name = u.name;
         document.getElementById('user-name-label').textContent = u.name;
       }
       logAudit('Sửa tài khoản', `Cập nhật thông tin${newPass ? ' & mật khẩu' : ''} cho @${u.username}`);
@@ -5256,10 +5292,11 @@
         const dilPay = hasDil ? 500000 : 0;
         const gross = dayPay + ptPay + dilPay;
         const union = e.unionFee || 0;
+        const bhNv = Number(e.bhEmployee || 0);
         const cashAdv = (state.data.cashbook || []).filter(t => { const txt = `${t.content || ''} ${t.note || ''} ${t.receiver || ''}`.toLowerCase(); return t.type === 'out' && (t.date || '').startsWith(month) && txt.includes('ứng lương') && txt.includes(e.name.toLowerCase()); }).reduce((s, t) => s + (t.amount || 0), 0);
         const adv = Number(em.advance || 0) + cashAdv;
-        const net = gross - union - adv;
-        return { sumDays, sumPts, dayPay, ptPay, dilPay, hasDil, gross, union, adv, net, ea, em };
+        const net = gross - union - bhNv - adv;
+        return { sumDays, sumPts, dayPay, ptPay, dilPay, hasDil, gross, union, bhNv, adv, net, ea, em };
       };
 
       el.innerHTML = `
@@ -5337,6 +5374,13 @@
                   ${(state.data.cashbook || []).some(t => t.type === 'out' && (t.content || '').includes('Chi trả lương nhân viên tháng ' + mo + '/' + yr))
                     ? `<button class="btn btn-outline btn-sm" disabled style="opacity:0.75;cursor:not-allowed;color:#059669;border-color:#059669;">✓ Đã chi lương ${mo}/${yr}</button>`
                     : `<button class="btn btn-primary btn-sm" onclick="payAllSalariesToCashbook('${month}')">Chốt & Chi lương vào Sổ quỹ</button>`}
+                  ${(() => {
+                    const totalBhAll = emps.reduce((s, e) => s + Number(e.bhCompany || 0) + Number(e.bhEmployee || 0), 0);
+                    const bhPaid = (state.data.cashbook || []).some(t => t.type === 'out' && (t.content || '').includes('Đóng BH nhân viên tháng ' + mo + '/' + yr));
+                    if (bhPaid) return `<button class="btn btn-outline btn-sm" disabled style="opacity:0.75;cursor:not-allowed;color:#059669;border-color:#059669;">✓ Đã chi BH ${mo}/${yr}</button>`;
+                    if (totalBhAll > 0) return `<button class="btn btn-outline btn-sm" style="color:var(--blue);border-color:var(--blue);" onclick="payEmployeeInsurance('${month}', ${totalBhAll})">🛡️ Chi đóng Bảo hiểm (${fmtVND(totalBhAll)})</button>`;
+                    return '';
+                  })()}
                   <button class="btn btn-outline btn-sm" onclick="exportPayrollExcel('${month}')">Xuất Excel</button>
                   <button class="btn btn-primary btn-sm" onclick="window.print()">In / PDF</button>
                 </div>
@@ -5347,7 +5391,7 @@
                     <tr>
                       <th>Nhân viên</th><th class="text-right">Lương CB</th><th class="text-center">Công</th><th class="text-right">Lương công</th>
                       <th class="text-center">Điểm</th><th class="text-right">Lương điểm</th><th class="text-center">Chuyên cần</th>
-                      <th class="text-right">Tổng lương</th><th class="text-right">Công đoàn</th><th class="text-right">Ứng lương</th><th class="text-right">Thực lĩnh</th>
+                      <th class="text-right">Tổng lương</th><th class="text-right">Công đoàn</th><th class="text-right">BH (NV)</th><th class="text-right">Ứng lương</th><th class="text-right">Thực lĩnh</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -5364,6 +5408,7 @@
                           <td class="text-center"><button class="btn btn-sm ${c.hasDil?'btn-emerald':'btn-outline'}" style="padding:2px 8px;font-size:11px;" onclick="toggleEmpDiligence('${month}','${e.id}')">${c.hasDil?'500.000 ₫':'0 ₫'}</button></td>
                           <td class="text-right" style="font-weight:600;color:var(--blue);">${fmtVND(c.gross)}</td>
                           <td class="text-right" style="color:var(--muted);">${fmtVND(c.union)}</td>
+                          <td class="text-right" style="color:var(--muted);">${fmtVND(c.bhNv)}</td>
                           <td class="text-right"><input type="text" inputmode="numeric" class="input" style="width:95px;text-align:right;padding:4px 6px;font-size:12px;" value="${c.adv?new Intl.NumberFormat('vi-VN').format(c.adv):'0'}" oninput="formatMoneyEl(this)" onchange="setEmpAdvance('${month}','${e.id}',this.value)" /></td>
                           <td class="text-right" style="font-weight:800;color:var(--rose);font-size:13px;">${fmtVND(c.net)}</td>
                         </tr>
@@ -5410,10 +5455,20 @@
               <div><label class="form-label">Họ và tên *</label><input id="emp-name" class="input" placeholder="VD: Tuấn KA" /></div>
               <div><label class="form-label">Phòng ban / Xe phụ trách</label><input id="emp-dept" class="input" placeholder="VD: Văn Phòng / Xe 08426" /></div>
               <div class="form-2">
-                <div><label class="form-label">Lương cơ bản (₫)</label><input id="emp-base" type="text" inputmode="numeric" class="input" value="0" oninput="formatMoneyEl(this)" /></div>
+                <div>
+                  <label class="form-label">Lương cơ bản (₫)</label>
+                  <input id="emp-base" type="text" inputmode="numeric" class="input" value="0" oninput="formatMoneyEl(this)" />
+                  <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:6px;cursor:pointer;color:var(--text);">
+                    <input type="checkbox" id="emp-fixed" /> Lương cố định (không tính theo ngày công)
+                  </label>
+                </div>
                 <div><label class="form-label">Đơn giá điểm (₫)</label><input id="emp-ptrate" type="text" inputmode="numeric" class="input" value="50.000" oninput="formatMoneyEl(this)" /></div>
               </div>
               <div><label class="form-label">Quỹ công đoàn (₫/tháng)</label><input id="emp-union" type="text" inputmode="numeric" class="input" value="100.000" oninput="formatMoneyEl(this)" /></div>
+              <div class="form-2">
+                <div><label class="form-label">Công ty đóng BH (₫/tháng)</label><input id="emp-bh-co" type="text" inputmode="numeric" class="input" value="0" oninput="formatMoneyEl(this)" /></div>
+                <div><label class="form-label">NV trích đóng BH (₫/tháng)</label><input id="emp-bh-nv" type="text" inputmode="numeric" class="input" value="0" oninput="formatMoneyEl(this)" /></div>
+              </div>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
               <button class="btn btn-outline" onclick="document.getElementById('emp-modal').classList.remove('open')">Hủy</button>
@@ -5518,8 +5573,12 @@
       document.getElementById('emp-name').value = e ? e.name : '';
       document.getElementById('emp-dept').value = e ? e.dept : '';
       document.getElementById('emp-base').value = new Intl.NumberFormat('vi-VN').format(e ? e.baseSalary : 0);
+      const fixedEl = document.getElementById('emp-fixed');
+      if (fixedEl) fixedEl.checked = !!(e && e.fixedSalary);
       document.getElementById('emp-ptrate').value = new Intl.NumberFormat('vi-VN').format(e ? (e.pointRate || 50000) : 50000);
       document.getElementById('emp-union').value = new Intl.NumberFormat('vi-VN').format(e ? (e.unionFee || 0) : 100000);
+      if (document.getElementById('emp-bh-co')) document.getElementById('emp-bh-co').value = new Intl.NumberFormat('vi-VN').format(e ? (e.bhCompany || 0) : 0);
+      if (document.getElementById('emp-bh-nv')) document.getElementById('emp-bh-nv').value = new Intl.NumberFormat('vi-VN').format(e ? (e.bhEmployee || 0) : 0);
       document.getElementById('emp-modal').classList.add('open');
     }
 
@@ -5529,13 +5588,16 @@
       if (!name) return showToast('Vui lòng nhập Họ và tên!');
       const dept = document.getElementById('emp-dept').value.trim() || 'Văn Phòng';
       const baseSalary = parseMoney(document.getElementById('emp-base').value);
+      const fixedSalary = !!(document.getElementById('emp-fixed') && document.getElementById('emp-fixed').checked);
       const pointRate = parseMoney(document.getElementById('emp-ptrate').value);
       const unionFee = parseMoney(document.getElementById('emp-union').value);
+      const bhCompany = document.getElementById('emp-bh-co') ? parseMoney(document.getElementById('emp-bh-co').value) : 0;
+      const bhEmployee = document.getElementById('emp-bh-nv') ? parseMoney(document.getElementById('emp-bh-nv').value) : 0;
       if (id) {
         const e = state.data.employees.find(x => x.id === id);
-        if (e) { e.name = name; e.dept = dept; e.baseSalary = baseSalary; e.pointRate = pointRate; e.unionFee = unionFee; }
+        if (e) { e.name = name; e.dept = dept; e.baseSalary = baseSalary; e.fixedSalary = fixedSalary; e.pointRate = pointRate; e.unionFee = unionFee; e.bhCompany = bhCompany; e.bhEmployee = bhEmployee; }
       } else {
-        state.data.employees.push({ id: 'e' + Date.now(), name, dept, baseSalary, pointRate, unionFee });
+        state.data.employees.push({ id: 'e' + Date.now(), name, dept, baseSalary, fixedSalary, pointRate, unionFee, bhCompany, bhEmployee });
       }
       document.getElementById('emp-modal').classList.remove('open');
       saveData(); renderMain(); showToast('Đã lưu thông tin nhân viên!');
@@ -5607,9 +5669,9 @@
       }
       const items = cash.filter(t => t.type === 'out').filter(t => {
         const content = t.content || '';
-        if (label === 'Lương & Thưởng NV') return /lương/i.test(content);
+        if (label === 'Lương, Bảo hiểm & Thưởng NV') return /lương|bảo hiểm|đóng bh/i.test(content) || t.category === 'Bảo hiểm';
         if (label === 'Dầu & Sửa chữa xe') return /dầu|sửa|đăng kiểm/i.test(content);
-        return t.staff !== 'Nội bộ' && !/lương/i.test(content) && !/dầu|sửa|đăng kiểm/i.test(content) && !/ứng lợi nhuận|ứng lãi|chia lợi nhuận/i.test(`${content} ${t.note || ''}`);
+        return t.staff !== 'Nội bộ' && !/lương|bảo hiểm|đóng bh/i.test(content) && t.category !== 'Bảo hiểm' && !/dầu|sửa|đăng kiểm/i.test(content) && !/ứng lợi nhuận|ứng lãi|chia lợi nhuận/i.test(`${content} ${t.note || ''}`);
       });
       const total = items.reduce((s, t) => s + (t.amount || 0), 0);
       document.getElementById('print-area').innerHTML = `
@@ -5851,42 +5913,273 @@
       if (!u) return;
       if (u.username === 'viet') return showToast('Không thể xóa tài khoản Admin gốc!');
       if (state.user && state.user.username === u.username) return showToast('Không thể tự xóa tài khoản đang đăng nhập!');
-      if (!confirm(`Xóa tài khoản "${u.name}" (@${u.username})?`)) return;
-      state.data.users.splice(idx, 1);
-      saveData();
-      showToast('Đã xóa tài khoản!');
-      renderMain();
+      askConfirmDelete(`Bạn có chắc chắn muốn xóa tài khoản "${u.name}" (@${u.username})?`, () => {
+        state.data.users.splice(idx, 1);
+        saveData();
+        showToast('Đã xóa tài khoản!');
+        renderMain();
+      });
     }
 
     function addNewEmployee() {
-      const name = (prompt('Nhập tên nhân viên mới (VD: Nguyễn Văn A):') || '').trim();
-      if (!name) return;
-      const dept = (prompt('Nhập bộ phận / chức vụ (VD: Văn Phòng, Lái Xe, Xe Nâng...):', 'Văn Phòng') || 'Văn Phòng').trim();
-      const baseSalaryRaw = (prompt('Nhập lương cơ bản tháng (₫, VD: 8000000):', '8000000') || '8000000').trim();
-      const baseSalary = parseInt(baseSalaryRaw.replace(/\D/g, ''), 10) || 8000000;
-      const branch = state.branch === 'cn' ? 'cn' : 'hq';
-      if (!state.data.employees) state.data.employees = [];
-      state.data.employees.push({
-        id: 'emp_' + Date.now(),
-        name,
-        dept,
-        branch,
-        baseSalary
-      });
-      saveData();
-      showToast(`Đã thêm nhân viên "${name}"!`);
-      renderMain();
+      if (typeof openEmpModal === 'function') {
+        openEmpModal();
+      }
     }
 
     function deleteEmployee(empId) {
       const emps = state.data.employees || [];
       const emp = emps.find(e => e.id === empId);
       if (!emp) return;
-      if (!confirm(`Xóa nhân viên "${emp.name}" (${emp.dept}) khỏi danh sách?`)) return;
-      state.data.employees = emps.filter(e => e.id !== empId);
+      askConfirmDelete(`Bạn có chắc chắn muốn xóa nhân viên "${emp.name}" (${emp.dept}) khỏi danh sách?`, () => {
+        state.data.employees = (state.data.employees || []).filter(e => e.id !== empId);
+        saveData();
+        showToast(`Đã xóa nhân viên "${emp.name}"!`);
+        renderMain();
+      });
+    }
+    function payEmployeeInsurance(month, amount) {
+      if (!amount || amount <= 0) return showToast('Chưa có nhân viên nào cài đặt mức đóng Bảo hiểm!');
+      const [yr, mo] = month.split('-');
+      const staff = (state.currentUser && state.currentUser.name) || 'Tuấn KA';
+      askConfirmDelete(
+        `Xác nhận lập phiếu Chi đóng Bảo hiểm nhân viên tháng ${mo}/${yr} với số tiền ${fmtVND(amount)} từ quỹ "${staff}"?`,
+        () => {
+          if (!state.data.cashbook) state.data.cashbook = [];
+          state.data.cashbook.unshift({
+            id: 'cb_bh_' + Date.now(),
+            type: 'out',
+            category: 'Văn Phòng',
+            branch: state.branch === 'cn' ? 'cn' : 'hq',
+            date: new Date().toISOString().slice(0, 10),
+            staff,
+            amount,
+            content: `Đóng BH nhân viên tháng ${mo}/${yr}`,
+            note: `${staff} chi bảo hiểm`
+          });
+          saveData();
+          showToast(`Đã chi đóng Bảo hiểm tháng ${mo}/${yr} (${fmtVND(amount)}) vào Sổ quỹ!`);
+          renderMain();
+        },
+        'Xác nhận chi Bảo hiểm',
+        'Chi ngay'
+      );
+    }
+    function updateUserCustScope(idx, val) {
+      if (!state.data.users || !state.data.users[idx]) return;
+      state.data.users[idx].custScope = val;
+      if (state.currentUser && state.currentUser.username === state.data.users[idx].username) {
+        state.currentUser.custScope = val;
+      }
       saveData();
-      showToast(`Đã xóa nhân viên "${emp.name}"!`);
-      renderMain();
+      showToast('Đã cập nhật Phạm vi Khách hàng / Nhóm!');
+    }
+
+    function renderCustomerPortal(el) {
+      const u = state.currentUser || {};
+      const lockedScope = (u.custScope && u.custScope !== 'all') ? u.custScope : null;
+      const activeScope = lockedScope || state.portalScope || 'all';
+
+      const allCusts = (state.data.customers || []).filter(c => c.name !== 'Khách lẻ' && c.name !== 'KL');
+      const allGroups = Array.from(new Set(allCusts.map(c => c.group).filter(Boolean)));
+
+      let targetCusts = allCusts;
+      let scopeTitle = 'Tất cả Khách hàng';
+      if (activeScope.startsWith('group:')) {
+        const gName = activeScope.slice(6);
+        targetCusts = allCusts.filter(c => (c.group || '') === gName);
+        scopeTitle = `Nhóm: ${gName}`;
+      } else if (activeScope.startsWith('cust:')) {
+        const cName = activeScope.slice(5);
+        targetCusts = allCusts.filter(c => c.name === cName);
+        scopeTitle = `Khách hàng: ${cName}`;
+      }
+      const targetNames = new Set(targetCusts.map(c => c.name.toLowerCase()));
+
+      const gm = state.globalMonth || 'all';
+      const gy = state.globalYear || 'all';
+      const pFrom = state.portalFrom || '';
+      const pTo = state.portalTo || '';
+
+      const allSales = (state.data.sales || []).filter(s => {
+        if (!s.customer || !targetNames.has(s.customer.toLowerCase())) return false;
+        const d = s.date || '';
+        if (gy !== 'all' && !d.startsWith(gy)) return false;
+        if (gm !== 'all' && d.slice(5, 7) !== gm) return false;
+        if (pFrom && d < pFrom) return false;
+        if (pTo && d > pTo) return false;
+        return true;
+      });
+      const cashIn = (state.data.cashbook || []).filter(c => c.type === 'in' && c.customer && targetNames.has(c.customer.toLowerCase()));
+      const deposits = (state.data.contracts || []).filter(ct => ct.customer && targetNames.has(ct.customer.toLowerCase()));
+
+      const totalBought = allSales.reduce((s, o) => s + (o.total || 0), 0);
+      const totalPaidOrders = allSales.reduce((s, o) => s + (o.paid || 0), 0);
+      const totalCashIn = cashIn.reduce((s, c) => s + (c.amount || 0), 0);
+      const totalDeposit = deposits.reduce((s, ct) => s + (ct.deposit || 0) + (ct.items || []).reduce((si, it) => si + (it.deposit || 0), 0), 0);
+      const totalPaidAll = Math.max(totalPaidOrders, totalCashIn) + totalDeposit;
+      const balance = totalBought - totalPaidAll;
+
+      const pq = removeAccents((state.portalSearch || '').trim().toLowerCase());
+      const pStatus = state.portalStatus || 'all';
+      const pCust = state.portalCustFilter || 'all';
+
+      const filteredSales = allSales.filter(s => {
+        if (pCust !== 'all' && (s.customer || '').toLowerCase() !== pCust.toLowerCase()) return false;
+        const owe = (s.total || 0) - (s.paid || 0);
+        if (pStatus === 'owe' && owe <= 0) return false;
+        if (pStatus === 'paid' && owe > 0) return false;
+        if (pq) {
+          const itemsTxt = (s.items || []).map(it => it.name).join(' ');
+          const hay = removeAccents(`${s.code || ''} ${s.customer || ''} ${itemsTxt} ${s.note || ''} ${fmtDateVN(s.date)}`.toLowerCase());
+          if (!hay.includes(pq)) return false;
+        }
+        return true;
+      });
+
+      const fTotal = filteredSales.reduce((s, o) => s + (o.total || 0), 0);
+      const fPaid = filteredSales.reduce((s, o) => s + (o.paid || 0), 0);
+      const fOwe = fTotal - fPaid;
+
+      el.innerHTML = `
+        <div class="section-stack">
+          <div class="card" style="background:linear-gradient(135deg,#fff5f5 0%,#ffffff 100%); border:1px solid #fecaca; border-left:5px solid var(--red);">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div>
+                <div style="font-size:17px; font-weight:800; color:var(--red); letter-spacing:0.3px;">CỔNG ĐỐI SOÁT KHÁCH HÀNG — KHỞI AN VLXD</div>
+                <div style="font-size:12px; color:var(--muted); margin-top:2px;">Phạm vi: <strong style="color:var(--text);">${scopeTitle}</strong> • ${targetCusts.length} công trình / khách hàng • Cập nhật theo thời gian thực</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                ${!lockedScope ? `
+                  <select class="select" style="width:auto; min-width:200px;" onchange="state.portalScope=this.value;state.portalCustFilter='all';renderMain()">
+                    <option value="all" ${activeScope==='all'?'selected':''}>-- Tất cả Khách hàng --</option>
+                    ${allGroups.map(g => `<option value="group:${g}" ${activeScope===('group:'+g)?'selected':''}>Nhóm: ${g}</option>`).join('')}
+                    ${allCusts.map(c => `<option value="cust:${c.name}" ${activeScope===('cust:'+c.name)?'selected':''}>KH: ${c.name}</option>`).join('')}
+                  </select>
+                ` : `<span class="badge badge-hq" style="font-size:12px; padding:6px 10px;">🔒 ${scopeTitle}</span>`}
+                <button class="btn btn-primary btn-sm" onclick="openConsolidatedStatementModal()">Bảng tổng hợp hoá đơn</button>
+                <button class="btn btn-outline btn-sm" onclick="exportPortalExcel('${activeScope.replace(/'/g, "\\'")}')">Xuất Excel</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px;">
+            <div style="background:#fff; border:1px solid var(--border); border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(0,0,0,0.04);"><div class="kpi-label">Tổng giá trị đã mua</div><div class="kpi-val" style="color:var(--blue);">${fmtVND(totalBought)}</div><div class="kpi-sub">${allSales.length} hóa đơn</div></div>
+            <div style="background:#fff; border:1px solid var(--border); border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(0,0,0,0.04);"><div class="kpi-label">Đã thanh toán & Đặt cọc</div><div class="kpi-val" style="color:var(--emerald);">${fmtVND(totalPaidAll)}</div><div class="kpi-sub">Bao gồm cọc HĐ</div></div>
+            <div style="background:#fff; border:1px solid var(--border); border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(0,0,0,0.04);"><div class="kpi-label">${balance >= 0 ? 'Công nợ còn lại' : 'Khách đang dư'}</div><div class="kpi-val" style="color:${balance >= 0 ? 'var(--rose)' : 'var(--emerald)'};">${fmtVND(Math.abs(balance))}</div><div class="kpi-sub">${balance > 0 ? 'Cần đối soát thanh toán' : 'Đã cân bằng'}</div></div>
+            <div style="background:#fff; border:1px solid var(--border); border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(0,0,0,0.04);"><div class="kpi-label">Số công trình / KH</div><div class="kpi-val">${targetCusts.length}</div><div class="kpi-sub">${scopeTitle}</div></div>
+          </div>
+
+          <div class="card" style="padding:10px 14px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <input id="portal-search-inp" type="text" class="input" style="width:220px; padding:5px 10px; font-size:12px;" placeholder="Tìm mã đơn, tên hàng, công trình..." value="${state.portalSearch || ''}" oninput="state.portalSearch=this.value;renderKeepFocus('portal-search-inp')" />
+              <select class="select" style="width:auto; padding:5px 8px; font-size:12px;" onchange="state.portalCustFilter=this.value;renderMain()">
+                <option value="all" ${pCust==='all'?'selected':''}>Tất cả công trình (${targetCusts.length})</option>
+                ${targetCusts.map(c => `<option value="${c.name}" ${pCust===c.name?'selected':''}>${c.name}</option>`).join('')}
+              </select>
+              <select class="select" style="width:auto; padding:5px 8px; font-size:12px;" onchange="state.portalStatus=this.value;renderMain()">
+                <option value="all" ${pStatus==='all'?'selected':''}>Tất cả trạng thái</option>
+                <option value="owe" ${pStatus==='owe'?'selected':''}>Còn nợ</option>
+                <option value="paid" ${pStatus==='paid'?'selected':''}>Đã thu đủ</option>
+              </select>
+              <span style="font-size:12px; color:var(--muted);">Từ:</span>
+              <input type="date" class="input" style="width:auto; padding:4px 8px; font-size:12px;" value="${pFrom}" onchange="state.portalFrom=this.value;renderMain()" />
+              <span style="font-size:12px; color:var(--muted);">Đến:</span>
+              <input type="date" class="input" style="width:auto; padding:4px 8px; font-size:12px;" value="${pTo}" onchange="state.portalTo=this.value;renderMain()" />
+            </div>
+          </div>
+
+          ${targetCusts.length > 1 ? `
+            <div class="card">
+              <div class="card-header"><span class="card-title">Tổng hợp theo Công trình / Khách hàng (${targetCusts.length})</span></div>
+              <div class="table-scroll">
+                <table>
+                  <thead><tr><th>Khách hàng / Công trình</th><th>Nhóm</th><th class="text-right">Số đơn</th><th class="text-right">Tổng mua</th><th class="text-right">Đã thanh toán</th><th class="text-right">Còn nợ / Dư</th></tr></thead>
+                  <tbody>
+                    ${targetCusts.map(c => {
+                      const cs = allSales.filter(s => s.customer.toLowerCase() === c.name.toLowerCase());
+                      const bought = cs.reduce((s, o) => s + (o.total || 0), 0);
+                      const paid = cs.reduce((s, o) => s + (o.paid || 0), 0);
+                      const owe = bought - paid;
+                      return `<tr>
+                        <td><strong>${c.name}</strong></td>
+                        <td><span class="badge badge-hq">${c.group || 'Chung'}</span></td>
+                        <td class="text-right">${cs.length}</td>
+                        <td class="text-right">${fmtVND(bought)}</td>
+                        <td class="text-right" style="color:var(--emerald);">${fmtVND(paid)}</td>
+                        <td class="text-right" style="font-weight:700; color:${owe>0?'var(--rose)':'var(--emerald)'};">${owe >= 0 ? fmtVND(owe) : 'Dư ' + fmtVND(Math.abs(owe))}</td>
+                      </tr>`;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <div class="card-header"><span class="card-title">Danh Sách Hoá Đơn & Đối Soát (${filteredSales.length})</span></div>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>MÃ ĐƠN</th><th>NGÀY</th><th>KHÁCH HÀNG / CÔNG TRÌNH</th><th class="text-center">NĂM</th><th>ĐỢT</th><th>CHI TIẾT HÀNG</th><th class="text-right">TỔNG TIỀN</th><th class="text-right">ĐÃ TRẢ</th><th class="text-right">CÒN NỢ</th><th class="text-center">TRẠNG THÁI</th></tr></thead>
+                <tbody>
+                  ${filteredSales.length === 0 ? `<tr><td colspan="10" class="text-center" style="padding:20px;color:var(--muted);">Không tìm thấy hóa đơn nào phù hợp.</td></tr>` : filteredSales.map(s => {
+                    const owe = (s.total || 0) - (s.paid || 0);
+                    const itemsTxt = (s.items || []).map(it => `${it.name} (${it.qty} ${it.unit || ''})`).join(', ');
+                    return `<tr>
+                      <td><strong>${s.code || ''}</strong></td>
+                      <td style="white-space:nowrap;">${fmtDateVN(s.date)}</td>
+                      <td>${s.customer || ''}</td>
+                      <td class="text-center"><span class="badge badge-hq">${(s.date || '').slice(0, 4)}</span></td>
+                      <td>${s.batch || 'Đợt 1'}</td>
+                      <td style="font-size:12px;">${itemsTxt || '—'}</td>
+                      <td class="text-right" style="font-weight:600;color:var(--blue);">${fmtVND(s.total)}</td>
+                      <td class="text-right" style="color:var(--emerald);">${fmtVND(s.paid)}</td>
+                      <td class="text-right" style="font-weight:700; color:${owe>0?'var(--rose)':'var(--muted)'};">${fmtVND(owe)}</td>
+                      <td class="text-center"><span class="badge" style="background:${owe>0?'#fef3c7;color:#b45309':'#dcfce7;color:#15803d'};">${owe>0?'Còn nợ':'Đã thu đủ'}</span></td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+                ${filteredSales.length > 0 ? `
+                  <tfoot>
+                    <tr style="background:#f8fafc; font-weight:800;">
+                      <td colspan="6" class="text-right">TỔNG CỘNG (${filteredSales.length} hóa đơn):</td>
+                      <td class="text-right" style="color:var(--blue);">${fmtVND(fTotal)}</td>
+                      <td class="text-right" style="color:var(--emerald);">${fmtVND(fPaid)}</td>
+                      <td class="text-right" style="color:${fOwe>0?'var(--rose)':'var(--emerald)'};">${fmtVND(fOwe)}</td>
+                      <td></td>
+                    </tr>
+                  </tfoot>
+                ` : ''}
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function exportPortalExcel(activeScope) {
+      const allCusts = (state.data.customers || []).filter(c => c.name !== 'Khách lẻ' && c.name !== 'KL');
+      let targetCusts = allCusts;
+      if (activeScope && activeScope.startsWith('group:')) {
+        const gName = activeScope.slice(6);
+        targetCusts = allCusts.filter(c => (c.group || '') === gName);
+      } else if (activeScope && activeScope.startsWith('cust:')) {
+        const cName = activeScope.slice(5);
+        targetCusts = allCusts.filter(c => c.name === cName);
+      }
+      const targetNames = new Set(targetCusts.map(c => c.name.toLowerCase()));
+      const sales = (state.data.sales || []).filter(s => s.customer && targetNames.has(s.customer.toLowerCase()));
+      let csv = '\uFEFFNgày,Mã đơn,Khách hàng / Công trình,Chi tiết hàng hóa,Thành tiền,Đã trả,Còn nợ\n';
+      sales.forEach(s => {
+        const owe = (s.total || 0) - (s.paid || 0);
+        const itemsTxt = (s.items || []).map(it => `${it.name} (${it.qty})`).join('; ').replace(/"/g, '""');
+        csv += `"${fmtDateVN(s.date)}","${s.code || ''}","${s.customer || ''}","${itemsTxt}",${s.total || 0},${s.paid || 0},${owe}\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Doi_Soat_Khach_Hang_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
     }
   </script>
 </body>
