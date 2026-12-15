@@ -2923,6 +2923,7 @@
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button class="btn btn-primary" onclick="addCashbookTx()">${ico14('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>')}Lưu Phiếu Thu / Chi (${cbStaff})</button>
                 <button type="button" class="btn btn-outline" onclick="openFuelAllocModal()">Phân bổ Dầu cuối tháng</button>
+                <button type="button" class="btn btn-outline" onclick="openLoadingDriverModal()">Đối soát Bốc xếp & Thuê lái</button>
               </div>
             </div>
           </div>
@@ -4841,7 +4842,7 @@
               <button class="btn btn-sm ${state.mhSubTab==='return'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.mhSubTab='return';renderMain()">${ico14('<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>')}Trả nhập hàng</button>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="btn btn-outline btn-sm" style="border-color:var(--red);color:var(--red);font-weight:700;" onclick="openPurchaseSummaryModal()">Bảng tổng hợp nhập hàng</button>
+              <button class="btn btn-outline" onclick="openPurchaseSummaryModal()">Bảng tổng hợp nhập hàng</button>
               ${state.mhSubTab==='suppliers' ? `<button class="btn btn-primary" onclick="openAddNccModal()">+ Thêm Nhà cung cấp</button>` : ''}
             </div>
           </div>
@@ -4933,10 +4934,41 @@
                   <div><label class="form-label">Cơ sở</label><select id="imp-branch" class="select"><option value="hq">Trụ sở chính (Tuấn)</option><option value="cn">Chi nhánh (Thắng)</option></select></div>
                 </div>
                 ${state.mhSubTab==='import' ? `
-                <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-bottom:12px;background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px dashed #cbd5e1;">
-                  <div><label class="form-label" style="font-size:11px;">Đối tác vận chuyển thuê ngoài (B)</label><select id="imp-transporter" class="select"><option value="">-- Tự vận chuyển / Không thuê --</option>${suppliers.map(s => `<option value="${s.name}">${s.name}</option>`).join('')}</select></div>
-                  <div><label class="form-label" style="font-size:11px;">Cước vận chuyển (₫)</label><input id="imp-freight" type="text" inputmode="numeric" class="input" placeholder="0" value="0" oninput="formatMoneyEl(this)" /></div>
-                  <div><label class="form-label" style="font-size:11px;">Đã trả cước (₫)</label><input id="imp-freight-paid" type="text" inputmode="numeric" class="input" placeholder="0" value="0" oninput="formatMoneyEl(this)" /></div>
+                <div style="background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px dashed #cbd5e1;margin-bottom:12px;">
+                  <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-bottom:8px;">
+                    <div>
+                      <label class="form-label" style="font-size:11px;">Đơn vị vận chuyển</label>
+                      <select id="imp-transporter" class="select">
+                        <option value="">-- Tự vận chuyển / Không thuê --</option>
+                        <optgroup label="Xe công ty (Nội bộ)">
+                          <option value="Xe 08426 - Thường KA">Xe 08426 - Thường KA</option>
+                          <option value="Xe 08410 - Khu KA">Xe 08410 - Khu KA</option>
+                          <option value="Xe 29690 - Điểm KA">Xe 29690 - Điểm KA</option>
+                          <option value="Xe Ba Bánh - Hảo KA">Xe Ba Bánh - Hảo KA</option>
+                          <option value="Xe Nâng">Xe Nâng</option>
+                        </optgroup>
+                        <optgroup label="Thuê ngoài (Đối tác)">
+                          ${suppliers.map(s => `<option value="${s.name}">${s.name}</option>`).join('')}
+                        </optgroup>
+                      </select>
+                    </div>
+                    <div><label class="form-label" style="font-size:11px;">Cước vận chuyển (₫)</label><input id="imp-freight" type="text" inputmode="numeric" class="input" placeholder="0" value="0" oninput="formatMoneyEl(this)" /></div>
+                    <div><label class="form-label" style="font-size:11px;">Đã trả cước (₫)</label><input id="imp-freight-paid" type="text" inputmode="numeric" class="input" placeholder="0" value="0" oninput="formatMoneyEl(this)" /></div>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:8px;">
+                    <div>
+                      <label class="form-label" style="font-size:11px;">Người bốc xếp về kho</label>
+                      <select id="imp-loader" class="select">
+                        <option value="">-- Không bốc xếp --</option>
+                        <option value="Xe Nâng">Xe Nâng (Nội bộ)</option>
+                        <option value="Thuê ngoài">Thuê ngoài (Chi tiền mặt)</option>
+                        <optgroup label="Nhân viên công ty">
+                          ${((state.data.employees && state.data.employees.length > 0) ? state.data.employees : [{name:'Tuấn KA',dept:'Văn Phòng'},{name:'Phi KA',dept:'Văn Phòng'},{name:'Việt KA',dept:'Văn Phòng'},{name:'Hảo KA',dept:'Xe Ba Bánh'},{name:'Thường KA',dept:'Xe 08426'},{name:'Bảo KA',dept:'Máy Xúc CT'},{name:'Khu KA',dept:'Xe 08410'},{name:'Điểm KA',dept:'Xe 29690'},{name:'Trịnh KA (Bảo vệ)',dept:'Bảo vệ'}]).map(e => `<option value="${e.name}">${e.name} (${e.dept})</option>`).join('')}
+                        </optgroup>
+                      </select>
+                    </div>
+                    <div><label class="form-label" style="font-size:11px;">Tiền bốc xếp (₫)</label><input id="imp-loading" type="text" inputmode="numeric" class="input" placeholder="0" value="0" oninput="formatMoneyEl(this)" /></div>
+                  </div>
                 </div>` : ''}
                 <div class="table-scroll" style="border:1px solid var(--border);border-radius:8px;margin-bottom:12px;">
                   <table>
@@ -5196,6 +5228,11 @@
       if (document.getElementById('imp-sup')) document.getElementById('imp-sup').value = p.supplier;
       if (document.getElementById('imp-branch')) document.getElementById('imp-branch').value = p.branch || 'hq';
       if (document.getElementById('imp-paid')) document.getElementById('imp-paid').value = new Intl.NumberFormat('vi-VN').format(p.paid || 0);
+      if (document.getElementById('imp-transporter')) document.getElementById('imp-transporter').value = p.transporter || '';
+      if (document.getElementById('imp-freight')) document.getElementById('imp-freight').value = new Intl.NumberFormat('vi-VN').format(p.freight || 0);
+      if (document.getElementById('imp-freight-paid')) document.getElementById('imp-freight-paid').value = new Intl.NumberFormat('vi-VN').format(p.freightPaid || 0);
+      if (document.getElementById('imp-loader')) document.getElementById('imp-loader').value = p.loader || '';
+      if (document.getElementById('imp-loading')) document.getElementById('imp-loading').value = new Intl.NumberFormat('vi-VN').format(p.loading || 0);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       showToast(`Đang sửa phiếu ${p.code}`);
     }
@@ -5260,7 +5297,10 @@
         const transporter = document.getElementById('imp-transporter') ? document.getElementById('imp-transporter').value : '';
         const freight = document.getElementById('imp-freight') ? parseMoney(document.getElementById('imp-freight').value) : 0;
         const freightPaid = document.getElementById('imp-freight-paid') ? parseMoney(document.getElementById('imp-freight-paid').value) : 0;
-        if (transporter && freight > 0) {
+        const loader = document.getElementById('imp-loader') ? document.getElementById('imp-loader').value : '';
+        const loading = document.getElementById('imp-loading') ? parseMoney(document.getElementById('imp-loading').value) : 0;
+        const isCompanyTruck = transporter && transporter.startsWith('Xe ');
+        if (transporter && !isCompanyTruck && freight > 0) {
           state.data.purchases.unshift({
             id: 'pur_fr_' + Date.now(),
             date: new Date().toISOString().slice(0, 10),
@@ -5276,13 +5316,14 @@
           const old = state.data.purchases.find(x => x.id === state.editingPurchaseId);
           if (old) {
             old.branch = branch; old.supplier = supplier; old.items = valid; old.total = total; old.paid = paid;
+            old.transporter = transporter; old.freight = freight; old.freightPaid = freightPaid; old.loader = loader; old.loading = loading;
             logAudit('Cập nhật phiếu nhập', `${old.code} - ${supplier} (${fmtVND(total)})`);
             showToast(`Đã cập nhật phiếu nhập ${old.code}!`);
           }
           state.editingPurchaseId = null;
         } else {
           const code = generateUniqueCode('PN', state.data.purchases);
-          state.data.purchases.unshift({ id: 'pn' + Date.now(), code, date: new Date().toISOString().slice(0, 10), branch, supplier, items: valid, total, paid });
+          state.data.purchases.unshift({ id: 'pn' + Date.now(), code, date: new Date().toISOString().slice(0, 10), branch, supplier, items: valid, total, paid, transporter, freight, freightPaid, loader, loading });
           logAudit('Nhập hàng', `${code} - ${supplier} (${valid.length} SP, ${fmtVND(total)})`);
           showToast(`Đã lưu phiếu nhập ${code}!`);
         }
