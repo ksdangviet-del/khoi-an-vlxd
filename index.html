@@ -2396,7 +2396,19 @@
           old.freight = freight; old.loading = loading; old.loader = loader; old.extDriver = extDriver; old.extDriverName = extDriverName;
           old.items = state.posCart.map(c => ({ ...c, total: c.qty * c.price }));
           old.total = total;
-          if (useCommonForAll && !(old.depositDeducted > 0)) {
+          if ((old.depositDeducted || 0) > 0) {
+            const ctsOld = (state.data.contracts || []).filter(ct => ct.type === 'contract' && (ct.customer || '').trim().toLowerCase() === customer.toLowerCase());
+            let refOld = old.depositDeducted;
+            for (const ct of ctsOld) {
+              if (refOld <= 0) break;
+              const used = ct.commonDepositUsed || 0;
+              const giveBack = Math.min(used, refOld);
+              ct.commonDepositUsed = used - giveBack;
+              refOld -= giveBack;
+            }
+            old.depositDeducted = 0;
+          }
+          if (useCommonForAll) {
             const ctsEd = (state.data.contracts || []).filter(ct => ct.type === 'contract' && (ct.customer || '').trim().toLowerCase() === customer.toLowerCase());
             let remEd = Math.max(0, total - paid);
             let dedEd = 0;
@@ -2411,7 +2423,7 @@
               }
             }
             old.depositDeducted = dedEd;
-          } else if (!useCommonForAll && (old.depositDeducted || 0) > 0) {
+          } else if (false) {
             const ctsEd = (state.data.contracts || []).filter(ct => ct.type === 'contract' && (ct.customer || '').trim().toLowerCase() === customer.toLowerCase());
             let toRefund = old.depositDeducted || 0;
             for (const ct of ctsEd) {
