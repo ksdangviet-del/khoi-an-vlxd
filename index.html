@@ -284,11 +284,11 @@
       #mob-filter .sheet { position: absolute; left: 0; right: 0; top: 0; background: #fff; border-radius: 0 0 18px 18px; padding: 14px; }
       #mob-filter .top-mid { display: flex !important; flex-direction: column; align-items: stretch !important; gap: 10px; }
       #mob-filter .branch-switcher { display: flex; width: 100% !important; }
-      .mfilter { display: flex !important; flex-wrap: wrap; gap: 8px; }
-      .mfilter > input[type="text"] { flex: 1 1 0 !important; min-width: 0; width: auto !important; }
-      .mf-btn { display: inline-flex !important; flex: 0 0 auto; }
-      .mfilter:not(.open) > select, .mfilter:not(.open) > input[type="date"], .mfilter:not(.open) > span { display: none !important; }
-      .mfilter.open > select { flex: 1 1 100%; }
+      .mfilter { gap: 8px; }
+      .mf-in { flex: 0 0 calc(100% - 78px) !important; width: calc(100% - 78px) !important; min-width: 0; display: inline-block; vertical-align: middle; }
+      .mf-btn { display: inline-flex !important; flex: 0 0 68px; width: 68px; padding: 0 !important; justify-content: center; align-items: center; margin-left: 6px; vertical-align: middle; }
+      .mfilter:not(.open) .mf-x { display: none !important; }
+      .mfilter.open select.mf-x { width: 100% !important; margin-top: 8px; }
     }
     @media print {
       @page { size: A4 portrait; margin: 12mm; }
@@ -6739,17 +6739,30 @@
         if (!mc) return;
         const mob = window.matchMedia('(max-width: 768px)').matches;
         window._mfOpen = window._mfOpen || {};
-        mc.querySelectorAll('input[type="text"].input').forEach(inp => {
-          const par = inp.parentElement;
-          if (!par || par.dataset.mf || !mob) return;
-          const extras = par.querySelectorAll(':scope > select, :scope > input[type="date"]');
-          if (extras.length < 2) return;
-          par.dataset.mf = '1'; par.classList.add('mfilter');
-          const key = state.tab + ':' + Array.from(mc.querySelectorAll('.mfilter')).indexOf(par);
-          if (window._mfOpen[key]) par.classList.add('open');
+        const isTxt = i => i.type === 'text' || i.type === 'search';
+        mc.querySelectorAll('input.input').forEach(inp => {
+          if (!mob || !isTxt(inp) || inp.dataset.mf || inp.closest('table')) return;
+          let anc = inp.parentElement, found = null;
+          for (let i = 0; i < 3 && anc && anc !== mc; i++, anc = anc.parentElement) {
+            if (anc.querySelector('table')) break;
+            if (Array.from(anc.querySelectorAll('input.input')).filter(isTxt).length > 1) break;
+            const ex = anc.querySelectorAll('select, input[type="date"]');
+            if (ex.length >= 2) { found = anc; break; }
+          }
+          if (!found) return;
+          inp.dataset.mf = '1';
+          found.classList.add('mfilter');
+          found.querySelectorAll('select, input[type="date"]').forEach(x => {
+            x.classList.add('mf-x');
+            const pv = x.previousElementSibling;
+            if (x.type === 'date' && pv && pv.tagName === 'SPAN') pv.classList.add('mf-x');
+          });
+          inp.classList.add('mf-in');
+          const key = state.tab + ':' + Array.from(mc.querySelectorAll('.mfilter')).indexOf(found);
+          if (window._mfOpen[key]) found.classList.add('open');
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'btn btn-outline mf-btn'; b.textContent = '⚙ Lọc';
-          b.onclick = () => { par.classList.toggle('open'); window._mfOpen[key] = par.classList.contains('open'); };
+          b.onclick = () => { found.classList.toggle('open'); window._mfOpen[key] = found.classList.contains('open'); };
           inp.insertAdjacentElement('afterend', b);
         });
         mc.querySelectorAll('table').forEach(t => {
