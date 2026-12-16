@@ -215,8 +215,8 @@
     }
 
     .top-menu-btn { display: none; }
-    .mob-fab { position: relative; top: -18px; width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff; background: #16a34a; color: #fff; box-shadow: 0 6px 16px rgba(22,163,74,.45); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; cursor: pointer; flex: 0 0 auto; margin: 0 10px; }
-    .mob-fab.active { background: #15803d; }
+    .mob-fab { position: relative; top: -18px; width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff; background: var(--accent); color: #fff; box-shadow: 0 6px 16px rgba(225,29,72,.45); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; cursor: pointer; flex: 0 0 auto; margin: 0 10px; }
+    .mob-fab.active { background: #be123c; }
     #mob-drawer { display: none; position: fixed; inset: 0; z-index: 70; background: rgba(15,23,42,.55); }
     #mob-drawer.open { display: block; }
     #mob-drawer .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 18px 18px 0 0; padding: 16px; max-height: 80vh; overflow-y: auto; }
@@ -266,6 +266,29 @@
       #notif-btn svg { margin: 0 !important; }
       .branch-btn { flex: 1 1 auto; }
       .top-mid .select, .top-mid .input { width: auto; min-width: 90px; flex: 1; }
+    }
+
+    .top-filter-btn { display: none; }
+    .mf-btn { display: none; }
+    @media (max-width: 768px) {
+      .topbar { background: var(--accent) !important; color: #fff; border-bottom: none !important; flex-wrap: nowrap !important; min-height: 52px; padding: 8px 12px !important; position: sticky; top: 0; z-index: 30; }
+      .topbar .page-title { color: #fff !important; font-size: 17px; }
+      .topbar > div:first-child { flex: 1; min-width: 0; }
+      .topbar > div:last-child { gap: 6px; flex: 0 0 auto; }
+      .topbar .btn-outline { background: rgba(255,255,255,.16); color: #fff; border-color: rgba(255,255,255,.45); }
+      .topbar .top-mid { display: none !important; }
+      .top-filter-btn { display: inline-flex !important; align-items: center; gap: 4px; max-width: 168px; }
+      .top-filter-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #mob-filter { display: none; position: fixed; inset: 0; z-index: 70; background: rgba(15,23,42,.55); }
+      #mob-filter.open { display: block; }
+      #mob-filter .sheet { position: absolute; left: 0; right: 0; top: 0; background: #fff; border-radius: 0 0 18px 18px; padding: 14px; }
+      #mob-filter .top-mid { display: flex !important; flex-direction: column; align-items: stretch !important; gap: 10px; }
+      #mob-filter .branch-switcher { display: flex; width: 100% !important; }
+      .mfilter { display: flex !important; flex-wrap: wrap; gap: 8px; }
+      .mfilter > input[type="text"] { flex: 1 1 0 !important; min-width: 0; width: auto !important; }
+      .mf-btn { display: inline-flex !important; flex: 0 0 auto; }
+      .mfilter:not(.open) > select, .mfilter:not(.open) > input[type="date"], .mfilter:not(.open) > span { display: none !important; }
+      .mfilter.open > select { flex: 1 1 100%; }
     }
     @media print {
       @page { size: A4 portrait; margin: 12mm; }
@@ -348,6 +371,7 @@
           <button id="top-inv-btn" class="btn btn-outline btn-sm" onclick="switchTab('invoices');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;border-color:#dc2626;color:#dc2626;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>Hoá đơn</button>
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
+          <button class="btn btn-outline btn-sm top-filter-btn" id="top-filter-btn" onclick="openMobFilter()">⚙ <span id="top-filter-label">Bộ lọc</span></button>
           <button class="btn btn-outline btn-sm" id="notif-btn" onclick="enableBrowserNotifications()" title="Bật âm báo & thông báo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Bật thông báo</button>
         </div>
       </header>
@@ -708,6 +732,7 @@
     }
 
     function renderNavs() {
+      if (typeof updateFilterLabel === 'function') updateFilterLabel();
       const topPos = document.getElementById('top-pos-btn');
       const topInv = document.getElementById('top-inv-btn');
       if (topPos) topPos.style.display = hasPerm(state.currentUser, 'pos') ? 'inline-flex' : 'none';
@@ -727,6 +752,36 @@
         mb('pos', 'pos', 'Tạo đơn', ic('pos'), "state.posSubTab='pos';") +
         (hp('cashbook') ? `<button class="mob-fab ${state.tab === 'cashbook' ? 'active' : ''}" onclick="switchTab('cashbook')"><span style="font-size:24px;line-height:1;">＋</span><span>Sổ quỹ</span></button>` : '') +
         mb('invoices', 'invoices', 'Hoá đơn', ic('invoices'));
+    }
+
+
+    function updateFilterLabel() {
+      const el = document.getElementById('top-filter-label');
+      if (!el) return;
+      const b = state.branch === 'hq' ? 'Trụ sở' : (state.branch === 'cn' ? 'Chi nhánh' : 'Toàn HT');
+      const m = state.globalMonth && state.globalMonth !== 'all' ? 'T' + state.globalMonth : '';
+      const y = state.globalYear && state.globalYear !== 'all' ? state.globalYear : '';
+      el.textContent = b + (m || y ? ' · ' + [m, y].filter(Boolean).join('/') : '');
+    }
+    function openMobFilter() {
+      let d = document.getElementById('mob-filter');
+      if (!d) {
+        d = document.createElement('div'); d.id = 'mob-filter';
+        d.onclick = e => { if (e.target === d) closeMobFilter(); };
+        d.innerHTML = '<div class="sheet"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><b>Bộ lọc</b><button class="btn btn-primary btn-sm" onclick="closeMobFilter()">Xong</button></div><div id="mob-filter-body"></div></div>';
+        document.body.appendChild(d);
+      }
+      const tm = document.querySelector('.top-mid');
+      if (tm) document.getElementById('mob-filter-body').appendChild(tm);
+      d.classList.add('open');
+    }
+    function closeMobFilter() {
+      const d = document.getElementById('mob-filter');
+      const tm = document.querySelector('#mob-filter .top-mid');
+      const tb = document.querySelector('.topbar');
+      if (tm && tb) tb.insertBefore(tm, tb.children[1] || null);
+      if (d) d.classList.remove('open');
+      updateFilterLabel();
     }
 
     function openMobDrawer() {
@@ -6683,6 +6738,20 @@
         const mc = document.getElementById('main-content');
         if (!mc) return;
         const mob = window.matchMedia('(max-width: 768px)').matches;
+        window._mfOpen = window._mfOpen || {};
+        mc.querySelectorAll('input[type="text"].input').forEach(inp => {
+          const par = inp.parentElement;
+          if (!par || par.dataset.mf || !mob) return;
+          const extras = par.querySelectorAll(':scope > select, :scope > input[type="date"]');
+          if (extras.length < 2) return;
+          par.dataset.mf = '1'; par.classList.add('mfilter');
+          const key = state.tab + ':' + Array.from(mc.querySelectorAll('.mfilter')).indexOf(par);
+          if (window._mfOpen[key]) par.classList.add('open');
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'btn btn-outline mf-btn'; b.textContent = '⚙ Lọc';
+          b.onclick = () => { par.classList.toggle('open'); window._mfOpen[key] = par.classList.contains('open'); };
+          inp.insertAdjacentElement('afterend', b);
+        });
         mc.querySelectorAll('table').forEach(t => {
           if (!mob) { t.classList.remove('mcards'); return; }
           const ths = t.querySelectorAll('thead th');
