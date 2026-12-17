@@ -904,26 +904,47 @@
         }
         if (c.type === 'out' && c.receiver && fleetMap[c.receiver]) fleetMap[c.receiver].rev += c.amount;
       });
-      let khoRev = 0, khoExp = 0;
+      let khoRev = 0, khoExp = 0, extRev = 0, extExp = 0;
       sales.forEach(s => {
         const sign = s.isReturn ? -1 : 1;
         const tc = FLEET.find(f => (s.truck || '').includes(f));
-        let hasKhoItem = false;
+        let hasKhoItem = false, hasExtItem = false;
         (s.items || []).forEach(it => {
+          const prod = (state.data.products || []).find(p => p.id === it.productId || p.name === it.name);
+          const isCaMay = (prod && prod.category === 'Ca máy') || /máy xúc|máy đục|máy đầm/i.test(it.name || '');
+          const isChuyenTai = /chuyển tải/i.test(it.name || '');
           const itemRev = sign * (it.qty || 0) * (it.price || 0);
           const itemCost = sign * (it.supQty !== undefined ? it.supQty : (it.qty || 0)) * (it.cost || 0);
           if (!it.supplier || it.supplier === 'Kho công ty') {
-            hasKhoItem = true;
-            khoRev += itemRev;
-            khoExp += itemCost;
+            const hasExt = (s.extDriver || 0) > 0 || !!(s.extDriverName || '').trim();
+            if ((isCaMay || isChuyenTai) && !tc && hasExt) {
+              hasExtItem = true;
+              extRev += itemRev;
+              extExp += itemCost;
+            } else if (isCaMay) {
+              fleetMap['Máy Xúc CT'].rev += itemRev;
+              fleetMap['Máy Xúc CT'].exp += itemCost;
+            } else if (isChuyenTai && tc) {
+              fleetMap[tc].rev += itemRev;
+              fleetMap[tc].exp += itemCost;
+            } else {
+              hasKhoItem = true;
+              khoRev += itemRev;
+              khoExp += itemCost;
+            }
           } else if (tc) {
             fleetMap[tc].rev += itemRev;
             fleetMap[tc].exp += itemCost;
+          } else {
+            hasExtItem = true;
+            extRev += itemRev;
+            extExp += itemCost;
           }
         });
         if (!s.isReturn) {
           if (hasKhoItem) khoExp += (s.freight || 0) + (s.loading || 0);
           if (tc) fleetMap[tc].exp += (s.extDriver || 0);
+          else if (hasExtItem) extExp += (s.extDriver || 0) + (s.loading || 0);
         }
       });
       // Cộng lương tài xế tháng hiện tại vào chi phí từng đầu xe
@@ -1020,16 +1041,23 @@
                       const khoCashExp = cash.filter(c => c.type === 'out' && c.category === 'Kho Vật Liệu' && c.staff !== 'Nội bộ').reduce((s, c) => s + (c.amount || 0), 0);
                       const khoTotalExp = khoExp + khoCashExp;
                       const khoNet = khoRev - khoTotalExp;
+                      const extNet = extRev - extExp;
                       const fleetRevSum = FLEET.reduce((s, f) => s + fleetMap[f].rev, 0);
                       const fleetExpSum = FLEET.reduce((s, f) => s + fleetMap[f].exp, 0);
-                      const allRev = khoRev + fleetRevSum;
-                      const allExp = khoTotalExp + fleetExpSum;
+                      const allRev = khoRev + extRev + fleetRevSum;
+                      const allExp = khoTotalExp + extExp + fleetExpSum;
                       const allNet = allRev - allExp;
                       return `<tr style="background:#f8fafc;">
                         <td><strong>Kho Vật Liệu (Bán hàng)</strong></td>
                         <td class="text-right" style="color:var(--emerald)">${fmtVND(khoRev)}</td>
                         <td class="text-right" style="color:var(--rose)">${fmtVND(khoTotalExp)}</td>
                         <td class="text-right" style="font-weight:700;color:${khoNet>=0?'var(--blue)':'var(--rose)'}">${fmtVND(khoNet)}</td>
+                      </tr>
+                      <tr style="background:#f8fafc;">
+                        <td><strong>Bán thẳng (Thuê xe ngoài)</strong></td>
+                        <td class="text-right" style="color:var(--emerald)">${fmtVND(extRev)}</td>
+                        <td class="text-right" style="color:var(--rose)">${fmtVND(extExp)}</td>
+                        <td class="text-right" style="font-weight:700;color:${extNet>=0?'var(--blue)':'var(--rose)'}">${fmtVND(extNet)}</td>
                       </tr>` +
                       FLEET.map(f => {
                         const d = fleetMap[f]; const net = d.rev - d.exp;
@@ -1950,12 +1978,14 @@
                   <thead><tr><th>Mã đơn</th><th>Ngày giao</th><th>Đợt</th><th>Khách hàng / Công trình</th><th class="text-right">Tổng tiền</th><th class="text-right">Đã trả</th><th class="text-right">Còn nợ / Dư</th><th class="text-right">Thao tác</th></tr></thead>
                   <tbody>
                     ${(() => {
-                      const displaySales = filteredSales.filter(s => (!state.saleCustFilter || s.customer === state.saleCustFilter) && (!state.saleBatchFilter || (s.batch || 'Đợt 1') === state.saleBatchFilter) && (!state.saleMissingPriceOnly || (!s.isReturn && ((s.items||[]).some(it => (it.price||0) <= 0) || !(s.truck||'').trim()))));
+                      const isOnlyCaMayOrder = (s) => (s.items||[]).length > 0 && (s.items||[]).every(it => { const p = (state.data.products||[]).find(x => x.id === it.productId || x.name === it.name); return (p && p.category === 'Ca máy') || /máy xúc|máy đục|máy đầm/i.test(it.name || ''); });
+                      const hasExtTruck = (s) => (s.extDriver || 0) > 0 || !!(s.extDriverName || '').trim();
+                      const displaySales = filteredSales.filter(s => (!state.saleCustFilter || s.customer === state.saleCustFilter) && (!state.saleBatchFilter || (s.batch || 'Đợt 1') === state.saleBatchFilter) && (!state.saleMissingPriceOnly || (!s.isReturn && ((s.items||[]).some(it => (it.price||0) <= 0) || (!isOnlyCaMayOrder(s) && !hasExtTruck(s) && !(s.truck||'').trim())))));
                       if (displaySales.length === 0) return `<tr><td colspan="8" class="text-center" style="padding:28px;color:var(--muted)">Chưa có đơn hàng nào.</td></tr>`;
                       return displaySales.map((s, idx) => {
                       const diff = s.total - s.paid;
                       const hasZeroPrice = (s.items||[]).some(it => (it.price||0) <= 0);
-                      const missingTruck = !s.isReturn && !(s.truck||'').trim();
+                      const missingTruck = !s.isReturn && !isOnlyCaMayOrder(s) && !hasExtTruck(s) && !(s.truck||'').trim();
                       return `<tr style="cursor:pointer;" onclick="openInvoiceById('${s.id}')">
                         <td style="font-family:monospace;font-weight:600;color:${s.isReturn?'var(--rose)':'var(--blue)'};">${s.code}${s.isReturn?' <span style="font-size:10px;background:#fee2e2;color:#b91c1c;padding:1px 5px;border-radius:4px;">Trả hàng</span>':''}${hasZeroPrice?'<span style="font-size:10px;background:#fef3c7;color:#b45309;padding:1px 5px;border-radius:4px;font-weight:700;">Chưa có giá</span>':''}${missingTruck?' <span style="font-size:10px;background:#e0f2fe;color:#0369a1;padding:1px 5px;border-radius:4px;font-weight:700;">Thiếu xe</span>':''}</td>
                         <td style="white-space:nowrap;">${fmtDateVN(s.date)}</td>
@@ -2683,7 +2713,7 @@
           staff: state.currentUser.name, content: `Thu tiền ${order.code} (${customer})`, amount: paid
         });
       }
-      pushAppNotif({ type: 'sale', title: 'Đơn bán mới ' + code, body: `${customer} • ${fmtVND(total)}`, customer, branch });
+      pushAppNotif({ type: 'sale', title: 'Đơn bán mới ' + order.code, body: `${customer} • ${fmtVND(total)}`, customer, branch: state.posBranch });
       state.posCart = []; state.posForm = null; saveData(); renderMain(); showToast('Đã xuất đơn & trừ kho!');
     }
 
@@ -3530,6 +3560,9 @@
         detail
       });
       playTingSound();
+      if (typeof pushAppNotif === 'function' && action !== 'Sổ quỹ' && action !== 'Bán hàng') {
+        pushAppNotif({ type: 'cash', title: action, body: detail, customer: '' });
+      }
       if ('Notification' in window && Notification.permission === 'granted') {
         new Notification(`Khởi An: ${action}`, { body: `${state.currentUser ? state.currentUser.name : ''}: ${detail}` });
       }
