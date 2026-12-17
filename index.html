@@ -845,17 +845,18 @@
       );
 
       let totalRev = 0, totalRevEst = 0, totalCost = 0, totalCostEst = 0;
-      sales.filter(s => !s.isReturn).forEach(s => {
-        totalRev += (s.total || 0);
+      sales.forEach(s => {
+        const sign = s.isReturn ? -1 : 1;
+        totalRev += sign * (s.total || 0);
         (s.items || []).forEach(it => {
           const prod = (state.data.products || []).find(p => p.id === it.productId);
           const qty = it.qty || 0;
           const sqty = it.supQty !== undefined ? it.supQty : qty;
           const unitPrice = (it.price || 0) > 0 ? it.price : (prod ? (prod.retail || 0) : 0);
           const unitCost = (it.cost || 0) > 0 ? it.cost : (prod ? (prod.cost || 0) : 0);
-          totalRevEst += qty * unitPrice;
-          totalCost += sqty * (it.cost || 0);
-          totalCostEst += sqty * unitCost;
+          totalRevEst += sign * qty * unitPrice;
+          totalCost += sign * sqty * (it.cost || 0);
+          totalCostEst += sign * sqty * unitCost;
         });
       });
 
@@ -898,15 +899,27 @@
         }
         if (c.type === 'out' && c.receiver && fleetMap[c.receiver]) fleetMap[c.receiver].rev += c.amount;
       });
-      sales.filter(s => !s.isReturn).forEach(s => {
+      let khoRev = 0, khoExp = 0;
+      sales.forEach(s => {
+        const sign = s.isReturn ? -1 : 1;
         const tc = FLEET.find(f => (s.truck || '').includes(f));
-        if (!tc) return;
+        let hasKhoItem = false;
         (s.items || []).forEach(it => {
-          if (it.supplier && it.supplier !== 'Kho công ty') {
-            fleetMap[tc].rev += (it.qty || 0) * (it.price || 0);
-            fleetMap[tc].exp += (it.supQty !== undefined ? it.supQty : (it.qty || 0)) * (it.cost || 0);
+          const itemRev = sign * (it.qty || 0) * (it.price || 0);
+          const itemCost = sign * (it.supQty !== undefined ? it.supQty : (it.qty || 0)) * (it.cost || 0);
+          if (!it.supplier || it.supplier === 'Kho công ty') {
+            hasKhoItem = true;
+            khoRev += itemRev;
+            khoExp += itemCost;
+          } else if (tc) {
+            fleetMap[tc].rev += itemRev;
+            fleetMap[tc].exp += itemCost;
           }
         });
+        if (!s.isReturn) {
+          if (hasKhoItem) khoExp += (s.freight || 0) + (s.loading || 0);
+          if (tc) fleetMap[tc].exp += (s.extDriver || 0);
+        }
       });
       // Cộng lương tài xế tháng hiện tại vào chi phí từng đầu xe
       const curMo = (ovTo || ovFrom || state.empMonth || new Date().toISOString().slice(0, 7)).slice(0, 7);
@@ -996,24 +1009,35 @@
                   <tbody>
                     ${(() => {
                       const khoCashExp = cash.filter(c => c.type === 'out' && c.category === 'Kho Vật Liệu' && c.staff !== 'Nội bộ').reduce((s, c) => s + (c.amount || 0), 0);
-                      const khoExp = totalCost + khoCashExp;
-                      const khoNet = totalRev - khoExp;
+                      const khoTotalExp = khoExp + khoCashExp;
+                      const khoNet = khoRev - khoTotalExp;
+                      const fleetRevSum = FLEET.reduce((s, f) => s + fleetMap[f].rev, 0);
+                      const fleetExpSum = FLEET.reduce((s, f) => s + fleetMap[f].exp, 0);
+                      const allRev = khoRev + fleetRevSum;
+                      const allExp = khoTotalExp + fleetExpSum;
+                      const allNet = allRev - allExp;
                       return `<tr style="background:#f8fafc;">
                         <td><strong>Kho Vật Liệu (Bán hàng)</strong></td>
-                        <td class="text-right" style="color:var(--emerald)">${fmtVND(totalRev)}</td>
-                        <td class="text-right" style="color:var(--rose)">${fmtVND(khoExp)}</td>
+                        <td class="text-right" style="color:var(--emerald)">${fmtVND(khoRev)}</td>
+                        <td class="text-right" style="color:var(--rose)">${fmtVND(khoTotalExp)}</td>
                         <td class="text-right" style="font-weight:700;color:${khoNet>=0?'var(--blue)':'var(--rose)'}">${fmtVND(khoNet)}</td>
+                      </tr>` +
+                      FLEET.map(f => {
+                        const d = fleetMap[f]; const net = d.rev - d.exp;
+                        return `<tr>
+                          <td><strong>${f}</strong>${(f==='Máy Xúc CT'||f==='Xe 29690')?`<div style="font-size:10px;color:var(--blue)">Cty 50%: ${fmtVND(net/2)} | Bảo 50%: ${fmtVND(net/2)}</div>${d.profitAdv>0?`<div style="font-size:10px;color:var(--accent);font-weight:600;">Bảo đã ứng: ${fmtVND(d.profitAdv)} | Còn nhận: ${fmtVND((net/2)-d.profitAdv)}</div>`:''}`:''}</td>
+                          <td class="text-right" style="color:var(--emerald)">${fmtVND(d.rev)}</td>
+                          <td class="text-right" style="color:var(--rose)">${fmtVND(d.exp)}</td>
+                          <td class="text-right" style="font-weight:700;color:${net>=0?'var(--blue)':'var(--rose)'}">${fmtVND(net)}</td>
+                        </tr>`;
+                      }).join('') +
+                      `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;">
+                        <td>TỔNG CỘNG (Kho & Đội Xe)</td>
+                        <td class="text-right" style="color:var(--emerald)">${fmtVND(allRev)}</td>
+                        <td class="text-right" style="color:var(--rose)">${fmtVND(allExp)}</td>
+                        <td class="text-right" style="color:${allNet>=0?'var(--blue)':'var(--rose)'}">${fmtVND(allNet)}</td>
                       </tr>`;
                     })()}
-                    ${FLEET.map(f => {
-                      const d = fleetMap[f]; const net = d.rev - d.exp;
-                      return `<tr>
-                        <td><strong>${f}</strong>${(f==='Máy Xúc CT'||f==='Xe 29690')?`<div style="font-size:10px;color:var(--blue)">Cty 50%: ${fmtVND(net/2)} | Bảo 50%: ${fmtVND(net/2)}</div>${d.profitAdv>0?`<div style="font-size:10px;color:var(--accent);font-weight:600;">Bảo đã ứng: ${fmtVND(d.profitAdv)} | Còn nhận: ${fmtVND((net/2)-d.profitAdv)}</div>`:''}`:''}</td>
-                        <td class="text-right" style="color:var(--emerald)">${fmtVND(d.rev)}</td>
-                        <td class="text-right" style="color:var(--rose)">${fmtVND(d.exp)}</td>
-                        <td class="text-right" style="font-weight:700;color:${net>=0?'var(--blue)':'var(--rose)'}">${fmtVND(net)}</td>
-                      </tr>`;
-                    }).join('')}
                   </tbody>
                 </table>
               </div>
