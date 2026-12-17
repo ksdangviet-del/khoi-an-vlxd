@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Khởi An VLXD Pro — Phân Quyền & Đa Cơ Sở</title>
   <link rel="icon" type="image/png" sizes="512x512" href="apple-touch-icon.png" />
   <link rel="apple-touch-icon" sizes="512x512" href="apple-touch-icon.png" />
@@ -158,10 +158,13 @@
 
     .input, .select {
       width: 100%; height: 36px; padding: 0 10px; font-size: 13px; border: 1px solid #cbd5e1;
-      border-radius: 8px; background: #fff; outline: none; box-sizing: border-box;
+      border-radius: 8px; background: #fff; box-sizing: border-box;
     }
     textarea.input { height: auto; padding: 8px 10px; }
     .input:focus, .select:focus { border-color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .main-content { scroll-padding-top: 60px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
     input[type=number]::-webkit-inner-spin-button,
     input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     input[type=number] { -moz-appearance: textfield; }
@@ -790,11 +793,12 @@
 
     function openMobDrawer() {
       let d = document.getElementById('mob-drawer');
-      if (!d) { d = document.createElement('div'); d.id = 'mob-drawer'; d.onclick = e => { if (e.target === d) d.classList.remove('open'); }; document.body.appendChild(d); }
+      if (!d) { d = document.createElement('div'); d.id = 'mob-drawer'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.onclick = e => { if (e.target === d) d.classList.remove('open'); }; document.body.appendChild(d); }
       const allowed = ALL_NAVS.filter(n => hasPerm(state.currentUser, n.perm));
       d.innerHTML = `<div class="sheet"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><b>Menu</b><button class="btn btn-outline btn-sm" onclick="document.getElementById('mob-drawer').classList.remove('open')">Đóng</button></div><div class="grid">${allowed.map(n => `<div class="item ${state.tab === n.id ? 'active' : ''}" onclick="document.getElementById('mob-drawer').classList.remove('open');switchTab('${n.id}')"><span style="font-size:22px;">${n.icon}</span><span>${n.label}</span></div>`).join('')}</div><button class="btn btn-primary" style="width:100%;margin-top:14px;" onclick="logout()">Thoát</button></div>`;
       d.classList.add('open');
     }
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { const d = document.getElementById('mob-drawer'); if (d) d.classList.remove('open'); if (typeof closeMobFilter === 'function') closeMobFilter(); } });
 
     function renderMain() {
       const el = document.getElementById('main-content');
