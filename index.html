@@ -847,7 +847,7 @@
       let totalRev = 0, totalRevEst = 0, totalCost = 0, totalCostEst = 0;
       sales.forEach(s => {
         const sign = s.isReturn ? -1 : 1;
-        totalRev += sign * (s.total || 0);
+        totalRev += s.isReturn ? -Math.abs(s.total || 0) : (s.total || 0);
         (s.items || []).forEach(it => {
           const prod = (state.data.products || []).find(p => p.id === it.productId);
           const qty = it.qty || 0;
