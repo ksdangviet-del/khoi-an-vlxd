@@ -939,16 +939,18 @@
         fleetMap[fc].exp += sal;
       });
 
-      // Lợi nhuận ròng theo từng Khách hàng (Doanh thu - Giá vốn - Cước xe - Bốc xếp - Thuê lái ngoài)
+      // Lợi nhuận theo từng Khách hàng (Doanh thu đã trừ trả hàng - Giá vốn - Cước chung/đơn)
+      const ovFreightRate = Number(state.ovCustFreightRate || 0);
       const custMap = {};
-      sales.filter(s => !s.isReturn).forEach(s => {
+      sales.forEach(s => {
         const cn = s.customer || 'Khách lẻ';
-        if (!custMap[cn]) custMap[cn] = { rev: 0, cost: 0, tripCost: 0 };
-        custMap[cn].rev += (s.total || 0);
-        custMap[cn].tripCost += (s.freight || 0) + (s.loading || 0) + (s.extDriver || 0);
+        if (!custMap[cn]) custMap[cn] = { rev: 0, cost: 0, orderCount: 0 };
+        const sign = s.isReturn ? -1 : 1;
+        custMap[cn].rev += s.isReturn ? -Math.abs(s.total || 0) : (s.total || 0);
+        if (!s.isReturn) custMap[cn].orderCount += 1;
         (s.items || []).forEach(it => {
           const sq = it.supQty !== undefined ? it.supQty : (it.qty || 0);
-          custMap[cn].cost += sq * (it.cost || 0);
+          custMap[cn].cost += sign * sq * (it.cost || 0);
         });
       });
       const ovCG = state.ovCustGroup || 'all';
@@ -956,7 +958,9 @@
       const custRows = Object.entries(custMap).map(([name, d]) => {
         const kh = (state.data.customers || []).find(k => k.name.toLowerCase() === name.toLowerCase());
         const group = kh ? (kh.group || 'Khách lẻ') : 'Khách lẻ';
-        return { name, group, rev: d.rev, cost: d.cost + d.tripCost, profit: d.rev - d.cost - d.tripCost };
+        const freightFee = d.orderCount * ovFreightRate;
+        const totalC = d.cost + freightFee;
+        return { name, group, orderCount: d.orderCount, rev: d.rev, cost: totalC, profit: d.rev - totalC };
       }).filter(c =>
         (ovCG === 'all' || c.group === ovCG) &&
         (!ovCQ || removeAccents(`${c.name} ${c.group}`).includes(ovCQ))
@@ -1050,8 +1054,10 @@
 
           <div class="card">
             <div class="card-header" style="flex-wrap:wrap; gap:8px;">
-              <span class="card-title">Lợi nhuận Ròng Theo Khách Hàng (${custRows.length}) — Đã trừ Giá vốn & Cước/Bốc xếp</span>
+              <span class="card-title">Lợi nhuận Theo Khách Hàng (${custRows.length}) — Đã trừ Giá vốn & Cước chung/đơn</span>
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <label style="font-size:11px;font-weight:600;color:var(--muted);">Cước chung/đơn (₫):</label>
+                <input id="ov-cust-freight-input" type="text" inputmode="numeric" class="input" style="width:110px;text-align:right;font-weight:700;" value="${ovFreightRate ? new Intl.NumberFormat('vi-VN').format(ovFreightRate) : '0'}" oninput="formatMoneyEl(this);state.ovCustFreightRate=parseMoney(this.value);renderMainPreserveFocus(this)" />
                 <input id="ov-cust-search-input" class="input" style="width:180px;" value="${state.ovCustSearch || ''}" oninput="state.ovCustSearch=this.value;renderKeepFocus('ov-cust-search-input')" placeholder="Tìm tên KH, nhóm..." />
                 <select class="select" style="width:auto;" onchange="state.ovCustGroup=this.value;renderMain()">
                   <option value="all" ${ovCG==='all'?'selected':''}>Tất cả nhóm KH</option>
@@ -1061,7 +1067,7 @@
             </div>
             <div class="table-scroll" style="max-height:300px; overflow-y:auto;">
               <table style="font-size:12px;">
-                <thead><tr><th>Khách hàng</th><th>Nhóm KH</th><th class="text-right">Doanh thu</th><th class="text-right">Giá vốn + Cước/Bốc xếp</th><th class="text-right">Lợi nhuận ròng</th></tr></thead>
+                <thead><tr><th>Khách hàng</th><th>Nhóm KH</th><th class="text-right">Doanh thu</th><th class="text-right">Giá vốn + Cước chung</th><th class="text-right">Lợi nhuận ròng</th></tr></thead>
                 <tbody>
                   ${custRows.length === 0 ? '<tr><td colspan="5" class="text-center" style="padding:16px;color:var(--muted)">Không có dữ liệu.</td></tr>' : custRows.map(c => `
                     <tr>
