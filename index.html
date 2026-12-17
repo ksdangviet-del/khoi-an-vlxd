@@ -2086,7 +2086,7 @@
             <div class="card" style="padding:0; overflow:hidden;">
                 <div style="border:1px solid var(--border); border-radius:8px; background:#f8fafc; overflow:hidden;">
                   <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:#f1f5f9; border-bottom:1px solid #e2e8f0; gap:6px; flex-wrap:wrap;">
-                    <span style="font-size:12px; font-weight:700; color:#0f172a;">Danh sách hàng (${state.posCart.length} mã) • <span style="color:var(--accent)">${fmtVND(subtotal)}</span></span>
+                    <span style="font-size:12px; font-weight:700; color:#0f172a;">Danh sách hàng (${state.posCart.length} mã) • <span id="pos-cart-head-total" style="color:var(--accent)">${fmtVND(subtotal)}</span></span>
                     <div style="display:flex; gap:6px; align-items:center;">
                       ${state.posCart.length > 2 ? `<button type="button" class="btn btn-outline btn-sm" style="height:26px;padding:0 8px;font-size:11px;" onclick="savePosFormState();state.posCartExpanded=!state.posCartExpanded;renderMain()">${state.posCartExpanded ? 'Thu gọn' : 'Mở rộng'}</button>` : ''}
                       <button type="button" class="btn btn-primary btn-sm" style="height:26px;padding:0 10px;font-size:11px;" onclick="submitPOS()">${state.posOrderMode==='return'?'Xác nhận Trả hàng':'Hoàn tất & Xuất đơn'}</button>
@@ -2145,7 +2145,7 @@
                   }
                   </div>
                   <div style="position:sticky; bottom:0; background:#f1f5f9; border-top:1px solid #cbd5e1; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; font-weight:700;">
-                    <span>Tổng cộng (${state.posCart.length} mã):</span><span style="color:var(--accent)">${fmtVND(subtotal)}</span>
+                    <span>Tổng cộng (${state.posCart.length} mã):</span><span id="pos-cart-foot-total" style="color:var(--accent)">${fmtVND(subtotal)}</span>
                   </div>
                 </div>
             </div>
@@ -2328,8 +2328,7 @@
       const rEl = document.getElementById(`pos-row-total-${idx}`);
       if (rEl) rEl.textContent = fmtVND(q * state.posCart[idx].price);
       const sub = state.posCart.reduce((s, c) => s + c.qty * c.price, 0);
-      const totEl = document.getElementById('pos-grand-total-disp');
-      if (totEl) totEl.textContent = fmtVND(sub);
+      ['pos-grand-total-disp', 'pos-cart-head-total', 'pos-cart-foot-total'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = fmtVND(sub); });
     }
 
     function onPosCartPrice(idx, el) {
@@ -2338,8 +2337,7 @@
       const rEl = document.getElementById(`pos-row-total-${idx}`);
       if (rEl) rEl.textContent = fmtVND(state.posCart[idx].qty * price);
       const sub = state.posCart.reduce((s, c) => s + c.qty * c.price, 0);
-      const totEl = document.getElementById('pos-grand-total-disp');
-      if (totEl) totEl.textContent = fmtVND(sub);
+      ['pos-grand-total-disp', 'pos-cart-head-total', 'pos-cart-foot-total'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = fmtVND(sub); });
     }
 
     function savePosFormState() {
