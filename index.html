@@ -2172,12 +2172,18 @@
       document.getElementById('print-area').innerHTML = `
         <h2 style="text-align:center; font-size:18px; margin-bottom:10px; color:var(--red);">PHIẾU GIAO HÀNG (${s.code})</h2>
         <div style="font-size:13px; margin-bottom:12px;">
-          <div><strong>Khách hàng:</strong> ${s.customer} • <strong>Ngày:</strong> ${fmtDateVN(s.date)}</div>
-          <div><strong>Công trình:</strong> ${s.address || 'Tại cửa hàng'}</div>
+          <div><strong>Khách hàng:</strong> ${s.customer} • <strong>Ngày:</strong> ${fmtDateVN(s.date)} • <strong>Đợt:</strong> ${s.batch || 'Đợt 1'}</div>
+          <div><strong>Công trình:</strong> ${s.address || 'Tại cửa hàng'}${s.truck ? ` • <strong>Xe:</strong> ${s.truck}` : ''}</div>
         </div>
         <table style="width:100%; border-collapse:collapse; margin-bottom:12px;" border="1">
-          <thead><tr><th>Tên hàng hoá</th><th class="text-center">ĐVT</th><th class="text-right">SL</th><th class="text-right">Đơn giá</th><th class="text-right">Thành tiền</th></tr></thead>
-          <tbody>${s.items.map(it => `<tr><td>${it.name}</td><td class="text-center">${it.unit}</td><td class="text-right">${it.qty}</td><td class="text-right">${fmtVND(it.price)}</td><td class="text-right">${fmtVND(it.total)}</td></tr>`).join('')}</tbody>
+          <thead><tr><th>Tên hàng hoá</th><th class="text-center">ĐVT</th><th class="text-right">SL</th><th class="text-center">Loại giá</th><th class="text-right">Đơn giá</th><th class="text-right">Thành tiền</th></tr></thead>
+          <tbody>${s.items.map(it => {
+            const prod = (state.data.products || []).find(p => p.id === it.productId || p.name === it.name);
+            let pType = '<span style="font-size:11px;padding:2px 6px;border-radius:4px;background:#fef3c7;color:#92400e;font-weight:600;">Giá điều chỉnh</span>';
+            if (it.isContractPrice) pType = `<span style="font-size:11px;padding:2px 6px;border-radius:4px;background:#dbeafe;color:#1e40af;font-weight:600;">Giá HĐ${it.contractCode ? ' (' + it.contractCode + ')' : ''}</span>`;
+            else if (prod && Number(it.price) === Number(prod.retail)) pType = '<span style="font-size:11px;padding:2px 6px;border-radius:4px;background:#dcfce7;color:#166534;font-weight:600;">Giá thị trường</span>';
+            return `<tr><td>${it.name}</td><td class="text-center">${it.unit}</td><td class="text-right">${it.qty}</td><td class="text-center">${pType}</td><td class="text-right">${fmtVND(it.price)}</td><td class="text-right">${fmtVND(it.total)}</td></tr>`;
+          }).join('')}</tbody>
         </table>
         <div style="text-align:right; font-size:14px;">
           <div><strong>Tổng cộng: ${fmtVND(s.total)}</strong></div>
