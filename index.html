@@ -379,7 +379,7 @@
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
           <button class="btn btn-outline btn-sm top-filter-btn" id="top-filter-btn" onclick="openMobFilter()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg> <span id="top-filter-label">Bộ lọc</span></button>
-          <button class="btn btn-outline btn-sm" id="notif-btn" onclick="enableBrowserNotifications()" title="Bật âm báo & thông báo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Bật thông báo</button>
+          <button class="btn btn-outline btn-sm" id="notif-btn" onclick="openNotifPanel()" title="Thông báo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Thông báo<span id="notif-badge" style="display:none;background:#dc2626;color:#fff;font-size:10px;font-weight:700;padding:1px 5px;border-radius:99px;margin-left:4px;">0</span></button>
         </div>
       </header>
 
@@ -740,6 +740,7 @@
 
     function renderNavs() {
       if (typeof updateFilterLabel === 'function') updateFilterLabel();
+      if (typeof updateNotifBadge === 'function') updateNotifBadge();
       const topPos = document.getElementById('top-pos-btn');
       const topInv = document.getElementById('top-inv-btn');
       if (topPos) topPos.style.display = hasPerm(state.currentUser, 'pos') ? 'inline-flex' : 'none';
@@ -2682,6 +2683,7 @@
           staff: state.currentUser.name, content: `Thu tiền ${order.code} (${customer})`, amount: paid
         });
       }
+      pushAppNotif({ type: 'sale', title: 'Đơn bán mới ' + code, body: `${customer} • ${fmtVND(total)}`, customer, branch });
       state.posCart = []; state.posForm = null; saveData(); renderMain(); showToast('Đã xuất đơn & trừ kho!');
     }
 
@@ -3259,6 +3261,7 @@
         staff, amount, content, customer, supplier, receiver, note
       });
       logAudit('Sổ quỹ', `${type==='in'?'Thu':'Chi'} ${fmtVND(amount)} [${category}]: ${content}${receiver?' -> '+receiver:''}`);
+      pushAppNotif({ type: 'cash', title: (type==='in'?'Phiếu Thu':'Phiếu Chi') + ' mới', body: `${customer || supplier || receiver || category} • ${type==='in'?'+':'-'}${fmtVND(amount)}${content?' ('+content+')':''}`, customer: customer || '', branch });
       saveData(); renderMain(); showToast('Đã lưu phiếu Sổ quỹ!');
     }
 
@@ -6829,6 +6832,103 @@
       };
       start();
     })();
+
+    function isSoundOn() {
+      return localStorage.getItem('ka_sound') !== '0';
+    }
+    function toggleAppSound() {
+      localStorage.setItem('ka_sound', isSoundOn() ? '0' : '1');
+      openNotifPanel();
+      showToast(isSoundOn() ? 'Đã bật âm báo!' : 'Đã tắt âm báo!');
+    }
+    function playNotifBeep() {
+      if (!isSoundOn()) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine'; osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.22);
+      } catch (e) {}
+    }
+
+    function pushAppNotif(n) {
+      if (!state.data) return;
+      if (!state.data.notifications) state.data.notifications = [];
+      const now = new Date();
+      const timeStr = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0') + ' ' + String(now.getDate()).padStart(2,'0') + '/' + String(now.getMonth()+1).padStart(2,'0');
+      state.data.notifications.unshift({ id: 'nf' + Date.now(), time: timeStr, ...n, readBy: [] });
+      if (state.data.notifications.length > 50) state.data.notifications.length = 50;
+      if (typeof updateNotifBadge === 'function') updateNotifBadge();
+      playNotifBeep();
+    }
+
+    function getVisibleNotifsForUser(u) {
+      const list = (state.data && state.data.notifications) || [];
+      if (!u) return [];
+      const scope = u.custScope || 'all';
+      if (scope === 'all') return list;
+      if (scope.startsWith('cust:')) {
+        const target = scope.slice(5);
+        return list.filter(n => n.customer && n.customer === target);
+      }
+      if (scope.startsWith('group:')) {
+        const grp = scope.slice(6);
+        const custNames = new Set(((state.data && state.data.customers) || []).filter(c => c.group === grp).map(c => c.name));
+        return list.filter(n => n.customer && custNames.has(n.customer));
+      }
+      return [];
+    }
+
+    function updateNotifBadge() {
+      const b = document.getElementById('notif-badge');
+      if (!b || !state.currentUser) return;
+      const uid = state.currentUser.id || state.currentUser.username;
+      const unread = getVisibleNotifsForUser(state.currentUser).filter(n => !(n.readBy || []).includes(uid)).length;
+      if (unread > 0) { b.textContent = unread > 99 ? '99+' : unread; b.style.display = 'inline-block'; }
+      else { b.style.display = 'none'; }
+    }
+
+    function markAllNotifsRead() {
+      if (!state.currentUser) return;
+      const uid = state.currentUser.id || state.currentUser.username;
+      getVisibleNotifsForUser(state.currentUser).forEach(n => {
+        if (!n.readBy) n.readBy = [];
+        if (!n.readBy.includes(uid)) n.readBy.push(uid);
+      });
+      saveData();
+      updateNotifBadge();
+      openNotifPanel();
+    }
+
+    function openNotifPanel() {
+      const u = state.currentUser;
+      const uid = u ? (u.id || u.username) : '';
+      const list = getVisibleNotifsForUser(u);
+      document.getElementById('print-area').innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap;padding-right:64px;">
+          <h3 style="margin:0;font-size:16px;">Thông báo (${list.length})</h3>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm ${isSoundOn()?'btn-emerald':'btn-outline'}" onclick="toggleAppSound()">${isSoundOn()?'Âm báo: Đang bật':'Âm báo: Đang tắt'}</button>
+            ${list.length ? `<button class="btn btn-primary btn-sm" onclick="markAllNotifsRead()">Đánh dấu đã đọc</button>` : ''}
+          </div>
+        </div>
+        ${list.length === 0 ? '<div style="text-align:center;color:var(--muted);padding:24px 0;">Chưa có thông báo nào.</div>' : list.map(n => {
+          const isRead = (n.readBy || []).includes(uid);
+          return `<div style="padding:10px 12px;border-radius:8px;border:1px solid ${isRead?'#e2e8f0':'#fecaca'};background:${isRead?'#fff':'#fef2f2'};margin-bottom:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <strong style="font-size:13px;color:${n.type==='sale'?'var(--blue)':'var(--emerald)'};">${n.title}</strong>
+              <span style="font-size:11px;color:var(--muted);">${n.time}</span>
+            </div>
+            <div style="font-size:12.5px;color:#334155;margin-top:3px;">${n.body}</div>
+          </div>`;
+        }).join('')}
+      `;
+      document.getElementById('invoice-modal').classList.add('open');
+    }
 </script>
 </body>
 </html>
