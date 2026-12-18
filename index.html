@@ -1574,6 +1574,16 @@
       a.click();
     }
 
+    function getBatchRank(b) {
+      const s = String(b || 'Đợt 1').trim();
+      if (/công nợ cũ/i.test(s)) return 0;
+      const m = s.match(/(\d+)/);
+      return m ? parseInt(m[1], 10) : 999;
+    }
+    function sortBatchLabels(arr) {
+      return Array.from(arr).sort((a, b) => getBatchRank(a) - getBatchRank(b) || String(a).localeCompare(String(b), 'vi'));
+    }
+
     function openConsolidatedStatementModal(selectedCust, selectedBatches, selectedGroup, custQuery) {
       const grp = selectedGroup !== undefined ? selectedGroup : (state._csGroup || 'all');
       const rawQ = custQuery !== undefined ? custQuery : (state._csQuery || '');
@@ -1621,7 +1631,7 @@
         : (listToShow.length > 0 ? listToShow[0] : (selectedCust || (state.invCust && state.invCust !== 'all' ? state.invCust : custs[0])));
 
       const custSales = cust ? (state.data.sales || []).filter(s => (s.customer || '').trim() === cust && (state.branch === 'all' || s.branch === state.branch)).sort((a, b) => (a.date || '').localeCompare(b.date || '')) : [];
-      const batches = Array.from(new Set(custSales.map(s => s.batch || 'Đợt 1')));
+      const batches = sortBatchLabels(new Set(custSales.map(s => s.batch || 'Đợt 1')));
       const activeBatches = Array.isArray(selectedBatches) ? selectedBatches : batches;
       const filteredSales = custSales.filter(s => activeBatches.includes(s.batch || 'Đợt 1'));
 
@@ -1819,8 +1829,8 @@
       const custObj = getCustInfoForStatement(d.cust, d.filteredSales);
       const batchRows = getBatchBreakdown(d);
       const sortedSales = [...(d.filteredSales || [])].sort((a, b) => {
-        const ba = parseInt((a.batch || '1').replace(/\D/g, '')) || 1;
-        const bb = parseInt((b.batch || '1').replace(/\D/g, '')) || 1;
+        const ba = getBatchRank(a.batch);
+        const bb = getBatchRank(b.batch);
         if (ba !== bb) return ba - bb;
         return (a.date || '').localeCompare(b.date || '') || (a.code || a.id || '').localeCompare(b.code || b.id || '');
       });
@@ -2130,7 +2140,7 @@
                   </select>
                   <select class="select" style="width:auto;" onchange="state.saleBatchFilter=this.value;renderMain()">
                     <option value="">Tất cả đợt</option>
-                    ${Array.from(new Set(salesList.map(s => s.batch || 'Đợt 1'))).map(b => `<option value="${b}" ${state.saleBatchFilter===b?'selected':''}>${b}</option>`).join('')}
+                    ${sortBatchLabels(new Set(salesList.map(s => s.batch || 'Đợt 1'))).map(b => `<option value="${b}" ${state.saleBatchFilter===b?'selected':''}>${b}</option>`).join('')}
                   </select>
                 </div>
                 ${(() => {
@@ -2262,7 +2272,7 @@
                       ${customers.map(k => `<option value="${k.name}">${k.subName ? k.subName + ' — ' : ''}${k.address || k.code}</option>`).join('')}
                     </datalist>
                   </div>
-                  <div><label class="form-label">Đợt giao (tăng khi chốt đợt)</label><input id="pos-batch" class="input" value="${state.posForm ? state.posForm.batch : 'Đợt 1'}" /></div>
+                  <div><label class="form-label">${state.posOrderMode==='return' ? 'Thuộc Đợt nào (Trả hàng theo Đợt)' : 'Đợt giao (tăng khi chốt đợt)'}</label><input id="pos-batch" list="pos-batch-list" class="input" value="${state.posForm ? state.posForm.batch : 'Đợt 1'}" /><datalist id="pos-batch-list">${[1,2,3,4,5,6,7,8,9,10].map(n => `<option value="Đợt ${n}"></option>`).join('')}</datalist></div>
                 </div>
                 ${(() => {
                   const custName = (state.posForm && state.posForm.cust) ? state.posForm.cust.trim().toLowerCase() : '';
