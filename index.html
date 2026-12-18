@@ -892,7 +892,9 @@
         ? state.data.customerGroups
         : ['Công ty XD', 'Nhà thầu', 'Chủ nhà', 'Đại lý'];
       const fromCusts = (state.data && state.data.customers || []).map(c => (c.group || '').trim()).filter(Boolean);
-      return Array.from(new Set([...base, ...fromCusts])).sort((a, b) => a.localeCompare(b, 'vi'));
+      return Array.from(new Set([...base, ...fromCusts]))
+        .filter(g => removeAccents(g.trim()) !== 'cong no')
+        .sort((a, b) => a.localeCompare(b, 'vi'));
     }
 
     function isOperatingCashExpense(c) {
@@ -1580,7 +1582,7 @@
       const qNorm = removeAccents(rawQ.trim());
 
       const custGrpMap = {};
-      (state.data.customers || []).forEach(c => { if (c.name) custGrpMap[c.name.trim().toLowerCase()] = (c.group || 'Khách lẻ').trim(); });
+      (state.data.customers || []).forEach(c => { if (c.name) custGrpMap[c.name.trim().toLowerCase()] = (c.group || '').trim() || 'Chưa phân nhóm'; });
 
       let custs = Array.from(new Set([
         ...(state.data.sales || []).map(s => (s.customer || '').trim()).filter(Boolean),
@@ -1603,12 +1605,12 @@
 
       const grpCount = {};
       custs.forEach(name => {
-        const g = custGrpMap[name.trim().toLowerCase()] || 'Khách lẻ';
+        const g = custGrpMap[name.trim().toLowerCase()] || 'Chưa phân nhóm';
         grpCount[g] = (grpCount[g] || 0) + 1;
       });
       const grpNorm = removeAccents(grp.trim());
       const filteredCusts = custs.filter(name => {
-        const cGrp = custGrpMap[name.trim().toLowerCase()] || 'Khách lẻ';
+        const cGrp = custGrpMap[name.trim().toLowerCase()] || 'Chưa phân nhóm';
         if (grp !== 'all' && removeAccents(cGrp) !== grpNorm) return false;
         if (qNorm && !removeAccents(`${name} ${cGrp}`).includes(qNorm)) return false;
         return true;
@@ -1630,8 +1632,9 @@
         else if (s.isDiscount) totalDiscount += Math.abs(s.total || 0);
         else { totalGoods += (s.total || 0); totalPaidOrders += (s.paid || 0); }
       });
-      const cashPayments = (state.data.cashbook || []).filter(t => t.type === 'in' && (t.customer === cust || (t.content || '').includes(cust)) && !(t.note && t.note.startsWith('Đơn ')) && !(t.content && t.content.includes('Thu tiền đơn ')) && t.category !== 'Thu tiền cọc HĐ' && !(t.note && t.note.startsWith('Hợp đồng ')));
-      const totalPaidCash = cashPayments.reduce((sum, t) => sum + (t.amount || 0), 0);
+      const cashPayments = (state.data.cashbook || []).filter(t => t.type === 'in' && ((t.customer || '').trim() === cust || (t.content || '').includes(cust)) && !(t.note && t.note.startsWith('Đơn ')) && !(t.content && t.content.includes('Thu tiền đơn ')) && t.category !== 'Thu tiền cọc HĐ' && !(t.note && t.note.startsWith('Hợp đồng ')));
+      const cashRefunds = (state.data.cashbook || []).filter(t => t.type === 'out' && (t.customer || '').trim() === cust && /trả lại tiền thừa|thanh lý hợp đồng|hoàn tiền/i.test(t.content || '')).reduce((sum, t) => sum + (t.amount || 0), 0);
+      const totalPaidCash = cashPayments.reduce((sum, t) => sum + (t.amount || 0), 0) - cashRefunds;
       const totalPaid = totalPaidOrders + totalPaidCash;
       const netTotal = Math.max(0, totalGoods - totalReturn - totalDiscount);
       const finalDebt = netTotal - totalPaid;
@@ -1647,7 +1650,7 @@
       }
       window._csData = { cust, activeBatches, filteredSales, contract, totalGoods, totalReturn: totalReturn + totalDiscount, totalDiscount, netTotal, totalPaid, finalDebt, cashPayments };
       const allGroups = getAllCustomerGroups();
-      const custGrp = custGrpMap[(cust || '').trim().toLowerCase()] || 'Khách lẻ';
+      const custGrp = custGrpMap[(cust || '').trim().toLowerCase()] || 'Chưa phân nhóm';
       const safeCustEsc = String(cust || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
       modal.innerHTML = `
@@ -1665,6 +1668,7 @@
               <select class="select" style="width:auto;" onchange="openConsolidatedStatementModal(null, null, this.value, '')">
                 <option value="all" ${grp==='all'?'selected':''}>Tất cả nhóm (${custs.length})</option>
                 ${allGroups.map(g => `<option value="${g}" ${grp===g?'selected':''}>${g} (${grpCount[g] || 0})</option>`).join('')}
+                ${(grpCount['Chưa phân nhóm'] || 0) > 0 ? `<option value="Chưa phân nhóm" ${grp==='Chưa phân nhóm'?'selected':''}>Chưa phân nhóm (${grpCount['Chưa phân nhóm']})</option>` : ''}
               </select>
               <input id="cs-cust-search" class="input" style="width:165px;" value="${rawQ.replace(/"/g,'&quot;')}" placeholder="Tìm nhanh KH..." oninput="const pos=this.selectionStart;openConsolidatedStatementModal(null, null, state._csGroup || 'all', this.value);const el=document.getElementById('cs-cust-search');if(el){el.focus();try{el.setSelectionRange(pos,pos);}catch(e){}}" />
               <label style="font-size:12px;font-weight:700;">Khách hàng (${listToShow.length}):</label>
@@ -4702,10 +4706,26 @@
       const salesByCust = {};
       (state.data.sales || []).forEach(s => {
         if ((state.branch !== 'all' && s.branch !== state.branch) || (khFrom && (s.date || '') < khFrom) || (khTo && (s.date || '') > khTo)) return;
-        const key = (s.customer || '').toLowerCase();
+        const key = (s.customer || '').trim().toLowerCase();
         if (!salesByCust[key]) salesByCust[key] = { rev: 0, paid: 0 };
         salesByCust[key].rev += (s.total || 0);
         salesByCust[key].paid += (s.paid || 0);
+      });
+      const cbPaidByCust = {};
+      (state.data.cashbook || []).forEach(c => {
+        if ((state.branch !== 'all' && c.branch !== state.branch) || (khFrom && (c.date || '') < khFrom) || (khTo && (c.date || '') > khTo)) return;
+        const custNm = (c.customer || '').trim();
+        if (!custNm) return;
+        const key = custNm.toLowerCase();
+        const cnt = (c.content || '').trim();
+        const nt = (c.note || '').trim();
+        if (c.type === 'in') {
+          if (c.category === 'Thu tiền cọc HĐ' || nt.startsWith('Hợp đồng ')) return;
+          if (nt.startsWith('Đơn ') || cnt.includes('Thu tiền đơn ')) return;
+          cbPaidByCust[key] = (cbPaidByCust[key] || 0) + (Number(c.amount) || 0);
+        } else if (c.type === 'out' && /trả lại tiền thừa|thanh lý hợp đồng|hoàn tiền/i.test(cnt)) {
+          cbPaidByCust[key] = (cbPaidByCust[key] || 0) - (Number(c.amount) || 0);
+        }
       });
       const ctsByCust = {};
       (state.data.contracts || []).forEach(c => {
@@ -4718,43 +4738,59 @@
 
       const filtered = list.map(k => {
         const key = (k.name || '').trim().toLowerCase();
-        const sd = salesByCust[key] || { rev: 0, paid: 0 };
+        const codeKey = (k.code || '').trim().toLowerCase();
+        const sd = salesByCust[key] || (codeKey && salesByCust[codeKey]) || { rev: 0, paid: 0 };
+        const cbPaid = cbPaidByCust[key] !== undefined ? cbPaidByCust[key] : ((codeKey && cbPaidByCust[codeKey]) || 0);
         const cd = ctsByCust[key] || { tot: 0, used: 0 };
-        const rev = sd.rev, paid = sd.paid, ctDepTotal = cd.tot;
+        const rev = sd.rev, paid = sd.paid + cbPaid, ctDepTotal = cd.tot;
         const ctDepRem = Math.max(0, cd.tot - cd.used);
         const actualDebt = rev - (paid + ctDepRem);
         const debt = Math.max(0, actualDebt);
         return { ...k, status: k.status || 'Đang thi công', rev, paid, ctDepTotal, ctDepRem, actualDebt, debt };
       }).filter(k => {
-        const hay = removeAccents(`${k.code} ${k.name} ${k.subName || ''} ${k.phone || ''} ${k.address || ''} ${k.project || ''} ${k.group || ''}`);
+        const hay = removeAccents(`${k.code || ''} ${k.name || ''} ${k.subName || ''} ${k.phone || ''} ${k.address || ''} ${k.project || ''} ${k.group || 'Chưa phân nhóm'}`);
         const matchSt = stFilter === 'all' || (stFilter === 'debt' ? k.debt > 0 : k.status === stFilter);
         const matchYr = yrFilter === 'all' || String(k.year || '2026') === yrFilter;
-        return (!q || hay.includes(q)) && (gFilter === 'Tất cả' || removeAccents(k.group || '') === removeAccents(gFilter)) && matchSt && matchYr;
+        const grpVal = (k.group || '').trim();
+        const matchGrp = gFilter === 'Tất cả' || (gFilter === '__unassigned__' ? !grpVal : removeAccents(grpVal) === removeAccents(gFilter));
+        return (!q || hay.includes(q)) && matchGrp && matchSt && matchYr;
       });
 
       const grpCnt = {};
-      list.forEach(k => { const g = (k.group || 'Khách lẻ').trim(); grpCnt[g] = (grpCnt[g] || 0) + 1; });
+      let unassignedCnt = 0;
+      list.forEach(k => {
+        const g = (k.group || '').trim();
+        if (!g) unassignedCnt++;
+        else grpCnt[g] = (grpCnt[g] || 0) + 1;
+      });
       const groupTotalRev = filtered.reduce((sum, k) => sum + k.rev, 0);
+      const groupTotalPaid = filtered.reduce((sum, k) => sum + k.paid, 0);
       const groupTotalDepRem = filtered.reduce((sum, k) => sum + k.ctDepRem, 0);
       const groupTotalDepInit = filtered.reduce((sum, k) => sum + k.ctDepTotal, 0);
       const groupTotalActualDebt = filtered.reduce((sum, k) => sum + k.actualDebt, 0);
+      const gLabel = gFilter === '__unassigned__' ? 'Chưa phân nhóm' : gFilter;
 
       el.innerHTML = `
         <div class="container">
-          <!-- Thống kê Doanh thu, Đặt cọc HĐ & Công nợ thực tế theo Nhóm đang chọn -->
-          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px;">
+          <!-- Thống kê Doanh thu, Đã thanh toán, Đặt cọc HĐ & Công nợ thực tế theo Nhóm đang chọn -->
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px;">
             <div class="card">
-              <div class="stat-label">Tổng Doanh Thu (${gFilter})</div>
+              <div class="stat-label">Tổng Doanh Thu (${gLabel})</div>
               <div class="stat-val" style="color:var(--blue);">${fmtVND(groupTotalRev)}</div>
               <div class="stat-sub">${filtered.length} khách hàng</div>
             </div>
             <div class="card">
-              <div class="stat-label">Tổng Đặt Cọc HĐ Còn Lại (${gFilter})</div>
+              <div class="stat-label">Tổng Đã Thanh Toán (${gLabel})</div>
+              <div class="stat-val" style="color:var(--emerald);">${fmtVND(groupTotalPaid)}</div>
+              <div class="stat-sub">Theo Sổ quỹ & Đơn bán</div>
+            </div>
+            <div class="card">
+              <div class="stat-label">Tổng Đặt Cọc HĐ Còn Lại (${gLabel})</div>
               <div class="stat-val" style="color:var(--accent);">${fmtVND(groupTotalDepRem)}</div>
               <div class="stat-sub">Tổng cọc ban đầu: ${fmtVND(groupTotalDepInit)}</div>
             </div>
             <div class="card">
-              <div class="stat-label">${groupTotalActualDebt < 0 ? 'Tổng Khách Đang Dư' : 'Tổng Công Nợ Thực Tế'} (${gFilter})</div>
+              <div class="stat-label">${groupTotalActualDebt < 0 ? 'Tổng Khách Đang Dư' : 'Tổng Công Nợ Thực Tế'} (${gLabel})</div>
               <div class="stat-val" style="color:${groupTotalActualDebt < 0 ? 'var(--emerald)' : (groupTotalActualDebt > 0 ? 'var(--rose)' : 'var(--emerald)')};">${fmtVND(Math.abs(groupTotalActualDebt))}</div>
               <div class="stat-sub">${groupTotalActualDebt < 0 ? 'Khách đang dư tiền' : (groupTotalActualDebt > 0 ? 'Cần thu hồi' : 'Không có nợ')}</div>
             </div>
@@ -4767,6 +4803,7 @@
                 <select class="select" style="width:auto;" onchange="state.khGroupFilter=this.value; renderMain()">
                   <option value="Tất cả">Tất cả nhóm (${list.length})</option>
                   ${groups.map(g => `<option value="${g}" ${gFilter===g?'selected':''}>${g} (${grpCnt[g] || 0})</option>`).join('')}
+                  ${unassignedCnt > 0 ? `<option value="__unassigned__" ${gFilter==='__unassigned__'?'selected':''}>Chưa phân nhóm (${unassignedCnt})</option>` : ''}
                 </select>
                 <select class="select" style="width:auto;" onchange="state.khStatusFilter=this.value; renderMain()">
                   <option value="all" ${stFilter==='all'?'selected':''}>Tất cả trạng thái</option>
@@ -4816,11 +4853,16 @@
                     if (filtered.length === 0) return `<tr><td colspan="13" class="text-center" style="padding:28px;color:var(--muted)">Không có khách hàng nào.</td></tr>`;
                     const cLim = getTblLimit('cust');
                     const slicedCust = filtered.slice(0, cLim);
-                    return slicedCust.map(k => `
+                    return slicedCust.map(k => {
+                      const gStr = (k.group || '').trim();
+                      const gBadge = gStr
+                        ? `<span class="badge ${gStr.includes('Công ty')?'badge-hq':'badge-cn'}">${gStr}</span>`
+                        : `<span class="badge" style="background:#f1f5f9;color:#64748b;">Chưa phân nhóm</span>`;
+                      return `
                     <tr>
-                      ${cols.code ? `<td style="font-family:monospace;font-weight:600">${k.code}</td>` : ''}
+                      ${cols.code ? `<td style="font-family:monospace;font-weight:600">${k.code || k.name || '—'}</td>` : ''}
                       <td><strong>${k.name}</strong>${k.subName ? `<div style="font-size:11px;color:var(--muted)">${k.subName}</div>` : ''}</td>
-                      ${cols.group ? `<td><span class="badge ${k.group.includes('Công ty')?'badge-hq':'badge-cn'}">${k.group}</span></td>` : ''}
+                      ${cols.group ? `<td>${gBadge}</td>` : ''}
                       ${cols.phone ? `<td>${k.phone || '—'}</td>` : ''}
                       ${cols.cccd ? `<td>${k.cccd || '—'}</td>` : ''}
                       ${cols.address ? `<td>${k.address || '—'}</td>` : ''}
@@ -4836,7 +4878,7 @@
                       ${cols.debt !== false ? `<td class="text-right" style="font-weight:700;color:${k.actualDebt<0?'var(--emerald)':(k.actualDebt>0?'var(--rose)':'var(--emerald)')}">${k.actualDebt<0?'Khách dư: ':''}${fmtVND(Math.abs(k.actualDebt))}</td>` : ''}
                       <td class="text-right"><button class="btn btn-outline btn-sm" onclick="openEditCustomerModal('${k.id}')">Sửa</button></td>
                     </tr>
-                  `).join('') + renderMoreRow('cust', slicedCust.length, filtered.length, 13);
+                  `; }).join('') + renderMoreRow('cust', slicedCust.length, filtered.length, 13);
                   })()}
                 </tbody>
               </table>
@@ -4891,22 +4933,23 @@
         <div id="add-kh-modal" class="modal-backdrop">
           <div class="modal-box" style="max-width:580px;">
             <div class="card-header">
-              <span class="card-title">Thêm Khách Hàng & Công Trình</span>
+              <span class="card-title">Thêm / Sửa Khách Hàng & Công Trình</span>
               <button class="btn btn-outline btn-sm" onclick="document.getElementById('add-kh-modal').classList.remove('open')">✕</button>
             </div>
             <div class="form-2">
-              <div><label class="form-label">Tên khách hàng <span style="color:var(--rose)">*</span></label><input id="kh-name" class="input" oninput="autoGenerateCustomerCode()" placeholder="VD: Chú Nam Điêm" /></div>
+              <div><label class="form-label">Tên khách hàng <span style="color:var(--rose)">*</span></label><input id="kh-name" class="input" oninput="if(!state.editingCustomerId)autoGenerateCustomerCode()" placeholder="VD: Chú Nam Điêm" /></div>
               <div><label class="form-label">Tên phụ / Phân biệt (tránh trùng)</label><input id="kh-subname" class="input" placeholder="VD: Thầu Khu 6, Nhà 3 tầng..." /></div>
               <div>
                 <label class="form-label">Nhóm khách hàng</label>
-                <select id="kh-group" class="select" onchange="autoGenerateCustomerCode()">
+                <select id="kh-group" class="select" onchange="if(!state.editingCustomerId)autoGenerateCustomerCode()">
+                  <option value="">Chưa phân nhóm (bổ sung sau)</option>
                   ${groups.map(g => `<option value="${g}">${g}</option>`).join('')}
                 </select>
               </div>
               <div><label class="form-label">Số điện thoại</label><input id="kh-phone" class="input" placeholder="VD: 0912 345 678" /></div>
               <div><label class="form-label">Căn cước công dân (CCCD)</label><input id="kh-cccd" class="input" placeholder="VD: 0220..." /></div>
-              <div><label class="form-label">Địa chỉ</label><input id="kh-addr" class="input" oninput="autoGenerateCustomerCode()" placeholder="VD: Khu 2, Hà An" /></div>
-              <div><label class="form-label">Mã KH (tự động, không trùng)</label><input id="kh-code" class="input" placeholder="CN-CHÚ NAM K2HA" style="text-transform:uppercase; font-weight:600;" /></div>
+              <div><label class="form-label">Địa chỉ</label><input id="kh-addr" class="input" oninput="if(!state.editingCustomerId)autoGenerateCustomerCode()" placeholder="VD: Khu 2, Hà An" /></div>
+              <div><label class="form-label">Mã KH (tự động cho công trình mới)</label><input id="kh-code" class="input" placeholder="CN-CHÚ NAM K2HA" style="font-weight:600;" /></div>
               <div><label class="form-label">Thông tin công trình</label><input id="kh-proj" class="input" placeholder="VD: Nhà ở 3 tầng..." /></div>
               <div><label class="form-label">Năm</label><input id="kh-year" class="input" value="2026" /></div>
             </div>
@@ -4920,7 +4963,15 @@
     }
 
     function openGroupManagerModal() { document.getElementById('cg-modal').classList.add('open'); }
-    function openAddCustomerModal() { document.getElementById('add-kh-modal').classList.add('open'); }
+    function openAddCustomerModal() {
+      state.editingCustomerId = null;
+      document.getElementById('add-kh-modal').classList.add('open');
+      ['kh-name','kh-subname','kh-phone','kh-cccd','kh-addr','kh-code','kh-proj'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      const grpEl = document.getElementById('kh-group');
+      if (grpEl && grpEl.options.length > 1) grpEl.selectedIndex = 1;
+      const yrEl = document.getElementById('kh-year');
+      if (yrEl) yrEl.value = '2026';
+    }
 
     function addCustomerGroup() {
       const name = document.getElementById('cg-name').value.trim();
@@ -4943,23 +4994,25 @@
       if (!k) return;
       state.editingCustomerId = id;
       document.getElementById('add-kh-modal').classList.add('open');
-      document.getElementById('kh-name').value = k.name;
+      document.getElementById('kh-name').value = k.name || '';
       if (document.getElementById('kh-subname')) document.getElementById('kh-subname').value = k.subName || '';
-      document.getElementById('kh-group').value = k.group;
+      document.getElementById('kh-group').value = k.group || '';
       document.getElementById('kh-phone').value = k.phone || '';
       document.getElementById('kh-cccd').value = k.cccd || '';
       document.getElementById('kh-addr').value = k.address || '';
-      document.getElementById('kh-code').value = k.code;
+      document.getElementById('kh-code').value = k.code || k.name || '';
       document.getElementById('kh-proj').value = k.project || '';
       document.getElementById('kh-year').value = k.year || '2026';
     }
 
     function addCustomer() {
       const editId = state.editingCustomerId;
-      const code = document.getElementById('kh-code').value.trim().toUpperCase();
+      const rawCode = document.getElementById('kh-code').value.trim();
+      const code = editId ? rawCode : rawCode.toUpperCase();
       const name = document.getElementById('kh-name').value.trim();
       const subName = document.getElementById('kh-subname') ? document.getElementById('kh-subname').value.trim() : '';
-      const group = document.getElementById('kh-group').value.trim() || 'Chủ nhà';
+      const rawGrp = document.getElementById('kh-group').value.trim();
+      const group = editId ? rawGrp : (rawGrp || 'Chủ nhà');
       const phone = document.getElementById('kh-phone').value.trim();
       const cccd = document.getElementById('kh-cccd').value.trim();
       const year = document.getElementById('kh-year').value.trim() || '2026';
@@ -4967,7 +5020,7 @@
       const project = document.getElementById('kh-proj').value.trim();
       if (!name || !code) return showToast('Vui lòng nhập Tên khách hàng và Mã khách hàng!');
       if (!state.data.customers) state.data.customers = [];
-      if (state.data.customers.some(k => k.code.toUpperCase() === code && k.id !== editId)) {
+      if (state.data.customers.some(k => (k.code || '').trim().toUpperCase() === code.toUpperCase() && k.id !== editId)) {
         return showToast(`Mã "${code}" đã tồn tại! Vui lòng sửa lại mã khác.`);
       }
       if (editId) {
