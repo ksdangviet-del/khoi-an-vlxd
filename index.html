@@ -2255,50 +2255,11 @@
               </div>
             </div>
           ` : `
-          <div class="pos-grid" style="display:grid; grid-template-columns: 1.35fr 1fr; gap:14px; align-items:start;">
+          <div class="pos-grid" style="display:grid; grid-template-columns: 1.05fr 1.25fr; gap:14px; align-items:start;">
             <div style="display:flex; flex-direction:column; gap:12px; min-width:0;">
             <div class="card">
-              <div class="card-header">
-                <span class="card-title">1. Chọn Hàng Hoá Nhanh</span>
-                <span class="badge badge-blue">Giá thị trường / Giá HĐ</span>
-              </div>
-              <div style="display:flex; gap:8px; margin-bottom:10px;">
-                <input id="pos-prod-search" class="input" style="flex:1;" value="${state.posProdSearch || ''}" oninput="handlePosProdSearch(this.value)" placeholder="Gõ tên hàng hóa để tìm..." />
-                <select class="select" style="width:auto; min-width:130px; max-width:170px;" onchange="savePosFormState();state.posCatFilter=this.value;state.posProdSearch='';renderMain()">
-                  ${['all', ...Array.from(new Set(state.data.products.map(p => p.category || 'Khác')))].map(cat => {
-                    const active = (state.posCatFilter || 'all') === cat;
-                    return `<option value="${cat}" ${active ? 'selected' : ''}>${cat === 'all' ? 'Bán chạy' : cat}</option>`;
-                  }).join('')}
-                </select>
-              </div>
-              ${(() => {
-                const cat = state.posCatFilter || 'all';
-                const listToShow = q ? matchedProds : (cat !== 'all' ? state.data.products.filter(p => (p.category || 'Khác') === cat) : pinnedProds);
-                const title = q ? `Kết quả tìm kiếm (${listToShow.length})` : (cat !== 'all' ? `Nhóm: ${cat} (${listToShow.length})` : 'Hàng bán chạy (Ghim cố định)');
-                return `
-                  <div style="font-size:11px; font-weight:700; color:var(--muted); margin-bottom:6px; text-transform:uppercase;">${title}</div>
-                  <div class="pos-quick" style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; max-height:165px; overflow-y:auto; padding-right:2px;">
-                    ${listToShow.length === 0 ? '<div style="grid-column:1/-1;font-size:12px;color:var(--muted);padding:12px 0;text-align:center;">Không tìm thấy mặt hàng nào.</div>' : listToShow.map(p => {
-                      const stock = state.posBranch === 'hq' ? p.stockHQ : p.stockCN;
-                      const price = p.retail || 0;
-                      return `
-                        <button type="button" onclick="addPOS('${p.id}')" style="display:flex; flex-direction:column; justify-content:space-between; min-height:56px; text-align:left; padding:6px 8px; border:1px solid ${q || cat !== 'all' ? '#cbd5e1' : '#e2e8f0'}; border-radius:8px; background:${q ? '#fffbeb' : '#fff'}; cursor:pointer; gap:4px;">
-                          <div style="font-weight:600; font-size:12.5px; color:#0f172a; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${p.name}</div>
-                          <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:4px;">
-                            <span style="font-weight:700; font-size:12px; color:var(--accent); white-space:nowrap;">${fmtVND(price)}<span style="font-weight:400; color:var(--muted); font-size:11px;">/${p.unit}</span></span>
-                            <span style="font-size:11px; padding:1px 6px; border-radius:6px; background:#ffffff; border:1px solid #e2e8f0; color:${stock > 0 ? '#0f172a' : '#dc2626'}; font-weight:600; white-space:nowrap;">Tồn: ${stock}</span>
-                          </div>
-                        </button>
-                      `;
-                    }).join('')}
-                  </div>
-                `;
-              })()}
-            </div>
-
-            <div class="card">
               <div class="card-header" style="flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-                <span class="card-title">2. Thông tin đơn & Thanh toán</span>
+                <span class="card-title">1. Thông tin đơn & Thanh toán</span>
                 <div style="display:inline-flex; background:#e2e8f0; padding:3px; border-radius:8px; gap:3px;">
                   <button type="button" class="btn btn-sm ${(state.posOrderMode||'sale')==='sale'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;" onclick="savePosFormState();state.posOrderMode='sale';renderMain()">Xuất bán</button>
                   <button type="button" class="btn btn-sm ${state.posOrderMode==='return'?'btn-primary':'btn-outline'}" style="border:none;padding:4px 10px;font-size:11px;${state.posOrderMode==='return'?'background:var(--rose);':''}" onclick="savePosFormState();state.posOrderMode='return';renderMain()">Khách trả hàng</button>
@@ -2384,6 +2345,10 @@
                       <button type="button" class="btn btn-primary btn-sm" style="height:26px;padding:0 10px;font-size:11px;" onclick="submitPOS()">${state.posOrderMode==='return'?'Xác nhận Trả hàng':'Hoàn tất & Xuất đơn'}</button>
                     </div>
                   </div>
+                  <div style="position:relative; padding:8px 10px; background:#ffffff; border-bottom:1px solid #e2e8f0;">
+                    <input id="pos-smart-prod-input" class="input" style="width:100%; height:34px; font-size:13px;" value="${state.posProdSearch || ''}" oninput="onSmartProdInput('pos', this.value)" onfocus="onSmartProdInput('pos', this.value)" onkeydown="onSmartProdKeydown(event, 'pos')" placeholder="+ Gõ tên hàng hóa để thêm nhanh (VD: xi, cat, thep 10, be tong)..." autocomplete="off" />
+                    <div id="pos-smart-prod-dd" style="display:none; position:absolute; left:10px; right:10px; top:44px; z-index:40; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px rgba(15,23,42,0.16); max-height:260px; overflow-y:auto;"></div>
+                  </div>
                   <div style="${state.posCartExpanded ? '' : 'max-height:68vh; overflow-y:auto;'} padding:0 10px;">
                   ${state.posCart.length === 0 ? '<div style="text-align:center;color:var(--muted);font-size:13px;padding:14px 0;">Giỏ hàng trống</div>' :
                     state.posCart.map((c, i) => {
@@ -2442,6 +2407,33 @@
                             <input type="text" inputmode="numeric" class="input" style="height:30px; padding:0 6px; font-size:12px; text-align:right;" value="${c.price ? new Intl.NumberFormat('vi-VN').format(c.price) : '0'}" title="Đơn giá bán" oninput="onPosCartPrice(${i}, this)" />
                             <div class="text-right" id="pos-row-total-${i}" style="font-weight:700; color:var(--blue); font-size:12px;">${fmtVND(c.qty * c.price)}</div>
                           </div>
+                          ${c.supplier && c.supplier !== 'Kho công ty' ? (() => {
+                            const supHistPrices = [];
+                            const seenPr = new Set();
+                            const supLow = c.supplier.trim().toLowerCase();
+                            const nmLow = (c.name || '').trim().toLowerCase();
+                            (state.data.purchases || []).forEach(po => {
+                              if (po.type === 'return' || (po.supplier || '').trim().toLowerCase() !== supLow) return;
+                              (po.items || []).forEach(it => {
+                                if ((it.productId && it.productId === c.productId) || (it.name || '').trim().toLowerCase() === nmLow) {
+                                  const pr = Number(it.price) || 0;
+                                  if (pr > 0 && !seenPr.has(pr)) { seenPr.add(pr); supHistPrices.push(pr); }
+                                }
+                              });
+                            });
+                            const sp = spList.find(s => (s.supplier || '').trim().toLowerCase() === supLow);
+                            if (sp && (Number(sp.price) || 0) > 0 && !seenPr.has(Number(sp.price))) supHistPrices.push(Number(sp.price));
+                            return `
+                              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:4px; padding:3px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; font-size:11px; color:#92400e;">
+                                <span style="font-weight:600; white-space:nowrap;">Giá nhập ${c.supplier}:</span>
+                                <div style="display:flex; align-items:center; gap:4px;">
+                                  <input type="text" inputmode="numeric" list="pos-cost-list-${i}" class="input" style="width:110px; height:24px; padding:0 6px; font-size:11.5px; text-align:right; font-weight:700;" value="${c.cost ? new Intl.NumberFormat('vi-VN').format(c.cost) : ''}" placeholder="Chờ chốt giá" oninput="onPosCartCost(${i}, this)" />
+                                  <datalist id="pos-cost-list-${i}">${supHistPrices.map(pr => `<option value="${new Intl.NumberFormat('vi-VN').format(pr)}"></option>`).join('')}</datalist>
+                                  <span style="font-size:10.5px; color:#b45309;">₫/${c.unit || ''}</span>
+                                </div>
+                              </div>
+                            `;
+                          })() : ''}
                           <div style="display:flex; align-items:center; gap:8px; margin-top:4px; padding:3px 8px; background:#eff6ff; border-radius:6px; font-size:11px; color:#1e40af;">
                             <span>${(!c.supplier || c.supplier==='Kho công ty') ? 'Xuất từ <b>Kho Cty</b> — SL trừ kho:' : `Nhập thẳng từ <b>${c.supplier}</b> — SL nhập NCC:`}</span>
                             <input id="pos-supqty-${i}" type="text" inputmode="decimal" class="input" style="width:70px; height:24px; padding:0 6px; font-size:11px; text-align:center;" value="${(c.supQty !== undefined ? c.supQty : c.qty) ? new Intl.NumberFormat('vi-VN').format(c.supQty !== undefined ? c.supQty : c.qty) : '0'}" oninput="state.posCart[${i}].supQty=formatQtyEl(this);" />
@@ -2673,6 +2665,84 @@
       };
     }
 
+    function _getSmartProdMatches(val) {
+      const q = removeAccents((val || '').trim());
+      const prods = state.data.products || [];
+      if (!q) {
+        const pinned = ['xi HTPC40', 'thép D10', 'cát bê tông', 'đá 1x2', 'đá 1×2', 'gạch 2 lỗ A1 HLGĐ', 'bê tông m200', 'chuyển tải', 'máy xúc'];
+        const top = prods.filter(p => pinned.includes(p.name));
+        return (top.length >= 6 ? top : prods).slice(0, 12);
+      }
+      const tokens = q.split(/\s+/).filter(Boolean);
+      return prods.filter(p => {
+        const hay = removeAccents(`${p.code || ''} ${p.name || ''} ${p.category || ''}`);
+        return tokens.every(t => hay.includes(t));
+      }).slice(0, 15);
+    }
+
+    function onSmartProdInput(mode, val) {
+      if (mode === 'pos') state.posProdSearch = val;
+      else state.impProdSearch = val;
+      const dd = document.getElementById(mode === 'pos' ? 'pos-smart-prod-dd' : 'imp-smart-prod-dd');
+      if (!dd) return;
+      const matches = _getSmartProdMatches(val);
+      if (matches.length === 0) {
+        dd.innerHTML = `<div style="padding:10px 12px;font-size:12px;color:#64748b;text-align:center;">Không tìm thấy hàng hóa khớp "${String(val||'').replace(/</g,'&lt;')}"</div>`;
+        dd.style.display = 'block';
+        return;
+      }
+      const curSup = mode === 'imp' ? ((state.impForm && state.impForm.sup) || ((state.data.suppliers || [])[0] ? state.data.suppliers[0].name : '')) : '';
+      dd.innerHTML = matches.map((p, idx) => {
+        const stock = mode === 'pos' ? (state.posBranch === 'hq' ? (p.stockHQ || 0) : (p.stockCN || 0)) : ((p.stockHQ || 0) + (p.stockCN || 0));
+        const noSt = isNoStockProduct(p);
+        const price = mode === 'pos' ? (p.retail || 0) : getPartnerImportPrice(p, curSup);
+        const priceTxt = mode === 'pos' ? `${fmtVND(price)}/${p.unit || ''}` : (price > 0 ? `${fmtVND(price)}/${p.unit || ''}` : `Chưa có giá ĐT`);
+        const stockTxt = noSt ? 'Không tồn kho' : `Tồn: ${stock}`;
+        return `<div data-prod-id="${p.id}" onmousedown="event.preventDefault();pickSmartProd('${mode}','${p.id}')" style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;cursor:pointer;border-bottom:1px solid #f1f5f9;background:${idx===0 && (val||'').trim()?'#eff6ff':'#fff'};gap:8px;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='${idx===0 && (val||'').trim()?'#eff6ff':'#fff'}'">
+          <div style="min-width:0;"><strong style="font-size:13px;color:#0f172a;">${p.name}</strong> <span style="font-size:11px;color:#64748b;">(${p.unit || ''})</span></div>
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            <span style="font-size:12px;font-weight:700;color:${price>0?'var(--accent)':'#b45309'};">${priceTxt}</span>
+            <span style="font-size:11px;padding:1px 6px;border-radius:6px;background:#f8fafc;border:1px solid #e2e8f0;color:${noSt?'#475569':(stock>0?'#0f172a':'#dc2626')};font-weight:600;">${stockTxt}</span>
+          </div>
+        </div>`;
+      }).join('');
+      dd.style.display = 'block';
+    }
+
+    function onSmartProdKeydown(e, mode) {
+      if (e.key === 'Escape') {
+        const dd = document.getElementById(mode === 'pos' ? 'pos-smart-prod-dd' : 'imp-smart-prod-dd');
+        if (dd) dd.style.display = 'none';
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const dd = document.getElementById(mode === 'pos' ? 'pos-smart-prod-dd' : 'imp-smart-prod-dd');
+        const first = dd ? dd.querySelector('[data-prod-id]') : null;
+        if (first) pickSmartProd(mode, first.getAttribute('data-prod-id'));
+      }
+    }
+
+    function pickSmartProd(mode, prodId) {
+      if (mode === 'pos') {
+        state.posProdSearch = '';
+        addPOS(prodId);
+        setTimeout(() => { const el = document.getElementById('pos-smart-prod-input'); if (el) { el.value = ''; el.focus(); } }, 0);
+      } else {
+        state.impProdSearch = '';
+        addProductToImpDraft(prodId);
+        setTimeout(() => { const el = document.getElementById('imp-smart-prod-input'); if (el) { el.value = ''; el.focus(); } }, 0);
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      ['pos', 'imp'].forEach(m => {
+        const inp = document.getElementById(m + '-smart-prod-input');
+        const dd = document.getElementById(m + '-smart-prod-dd');
+        if (dd && inp && e.target !== inp && !dd.contains(e.target)) dd.style.display = 'none';
+      });
+    });
+
     function getContractItemForCustomer(custName, productId, productName) {
       if (!custName) return null;
       const cn = custName.trim().toLowerCase();
@@ -2737,6 +2807,11 @@
       showToast(`Đang sửa đơn ${s.code}`);
     }
 
+    function onPosCartCost(idx, valOrEl) {
+      const c = (typeof valOrEl === 'object' && valOrEl !== null) ? formatMoneyEl(valOrEl) : parseMoney(valOrEl);
+      if (state.posCart[idx]) state.posCart[idx].cost = c;
+    }
+
     function onPOSCartSupplierChange(idx, supplierName) {
       savePosFormState();
       const item = state.posCart[idx];
@@ -2745,8 +2820,7 @@
       if (supplierName === 'Kho công ty') {
         item.cost = p ? (p.cost || 0) : 0;
       } else {
-        const sp = (p && p.supplierPrices) ? p.supplierPrices.find(s => s.supplier === supplierName) : null;
-        item.cost = sp ? sp.price : (p ? (p.cost || 0) : 0);
+        item.cost = p ? getPartnerImportPrice(p, supplierName) : 0;
       }
       renderMain();
     }
@@ -5672,122 +5746,96 @@
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
               <button type="button" class="btn btn-outline btn-sm" onclick="state.hideImpForm=!state.hideImpForm;renderMain()">${state.hideImpForm ? 'Mở Form Nhập / Trả hàng' : 'Thu gọn Form Nhập hàng (Xem toàn bộ Lịch sử)'}</button>
             </div>
-            ${state.hideImpForm ? '' : `
-            <div class="grid-2">
-              <div class="card">
-                <div class="card-header"><span class="card-title">1. Chọn Hàng Hoá Nhập Nhanh</span></div>
-                <div style="display:flex; gap:8px; margin-bottom:10px;">
-                  <input id="imp-prod-search" class="input" style="flex:1;" value="${state.impProdSearch || ''}" oninput="state.impProdSearch=this.value;renderMain()" placeholder="Gõ tên hàng hóa để tìm..." />
-                  <select class="select" style="width:auto; min-width:130px; max-width:170px;" onchange="state.impCatFilter=this.value;state.impProdSearch='';renderMain()">
-                    ${['all', ...Array.from(new Set(state.data.products.map(p => p.category || 'Khác')))].map(cat => {
-                      const active = (state.impCatFilter || 'all') === cat;
-                      return `<option value="${cat}" ${active ? 'selected' : ''}>${cat === 'all' ? 'Bán chạy' : cat}</option>`;
-                    }).join('')}
-                  </select>
-                </div>
-                ${(() => {
-                  const iq = removeAccents((state.impProdSearch || '').trim());
-                  const cat = state.impCatFilter || 'all';
-                  const curSup = (state.impForm && state.impForm.sup) || (suppliers[0] ? suppliers[0].name : '');
-                  const pinnedNames = ['xi HTPC40', 'thép D10', 'cát bê tông', 'đá 1x2', 'gạch 2 lỗ A1 HLGĐ', 'bê tông m200'];
-                  const listToShow = iq ? state.data.products.filter(p => removeAccents(`${p.code} ${p.name} ${p.category}`).includes(iq)) : (cat !== 'all' ? state.data.products.filter(p => (p.category || 'Khác') === cat) : state.data.products.filter(p => pinnedNames.includes(p.name)));
-                  return `
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; max-height:380px; overflow-y:auto; padding-right:2px;">
-                      ${listToShow.length === 0 ? '<div style="grid-column:1/-1;font-size:12px;color:var(--muted);padding:12px 0;text-align:center;">Không tìm thấy mặt hàng nào.</div>' : listToShow.map(p => {
-                        const stock = (p.stockHQ || 0) + (p.stockCN || 0);
-                        const supPrice = getPartnerImportPrice(p, curSup);
-                        return `
-                        <button type="button" onclick="addProductToImpDraft('${p.id}')" style="display:flex; flex-direction:column; justify-content:space-between; min-height:68px; text-align:left; padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; cursor:pointer; gap:6px;">
-                          <div style="font-weight:600; font-size:12.5px; color:#0f172a; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${p.name}</div>
-                          <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:4px;">
-                            <span style="font-weight:700; font-size:12px; color:${supPrice > 0 ? 'var(--accent)' : '#b45309'}; white-space:nowrap;">${supPrice > 0 ? fmtVND(supPrice) : 'Chưa có giá ĐT'}<span style="font-weight:400; color:var(--muted); font-size:11px;">/${p.unit}</span></span>
-                            <span style="font-size:11px; padding:1px 6px; border-radius:6px; background:#ffffff; border:1px solid #e2e8f0; color:${isNoStockProduct(p) ? '#475569' : (stock > 0 ? '#0f172a' : '#dc2626')}; font-weight:600; white-space:nowrap;">${isNoStockProduct(p) ? 'Không tồn kho' : 'Tồn: ' + stock}</span>
-                          </div>
-                        </button>
-                      `; }).join('')}
+            ${state.hideImpForm ? '' : (() => {
+              const imf = state.impForm || {};
+              const curSup = imf.sup || (suppliers[0] ? suppliers[0].name : '');
+              const curBranch = imf.branch || 'hq';
+              const curTr = imf.transporter || '';
+              const curLoader = imf.loader || '';
+              return `
+              <div class="pos-grid" style="display:grid; grid-template-columns: 1.05fr 1.25fr; gap:14px; align-items:start;">
+                <div class="card">
+                  <div class="card-header">
+                    <span class="card-title">${state.mhSubTab==='import'?'1. Thông tin Phiếu Nhập':'1. Thông tin Phiếu Trả Nhập'}</span>
+                  </div>
+                  <div class="form-2" style="margin-bottom:12px;">
+                    <div><label class="form-label">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp (A)</label><select id="imp-sup" class="select" onchange="onImpSupplierChange(this.value)">${suppliers.map(s => `<option value="${s.name}" ${curSup===s.name?'selected':''}>${s.name}</option>`).join('')}</select></div>
+                    <div><label class="form-label">Cơ sở</label><select id="imp-branch" class="select" onchange="saveImpFormState()"><option value="hq" ${curBranch==='hq'?'selected':''}>Trụ sở chính (Tuấn)</option><option value="cn" ${curBranch==='cn'?'selected':''}>Chi nhánh (Thắng)</option></select></div>
+                  </div>
+                  ${state.mhSubTab==='import' ? `
+                  <div style="background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px dashed #cbd5e1;">
+                    <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-bottom:8px;">
+                      <div>
+                        <label class="form-label" style="font-size:11px;">Đơn vị vận chuyển</label>
+                        <select id="imp-transporter" class="select" onchange="saveImpFormState()">
+                          <option value="">-- Tự vận chuyển / Không thuê --</option>
+                          <optgroup label="Xe công ty (Nội bộ)">
+                            ${['Xe 08426 - Thường KA','Xe 08410 - Khu KA','Xe 29690 - Điểm KA','Xe Ba Bánh - Hảo KA','Xe Nâng'].map(v => `<option value="${v}" ${curTr===v?'selected':''}>${v}</option>`).join('')}
+                          </optgroup>
+                          <optgroup label="Thuê ngoài (Đối tác)">
+                            ${suppliers.map(s => `<option value="${s.name}" ${curTr===s.name?'selected':''}>${s.name}</option>`).join('')}
+                          </optgroup>
+                        </select>
+                      </div>
+                      <div><label class="form-label" style="font-size:11px;">Cước vận chuyển (₫)</label><input id="imp-freight" type="text" inputmode="numeric" class="input" placeholder="0" value="${imf.freight ? new Intl.NumberFormat('vi-VN').format(imf.freight) : '0'}" oninput="formatMoneyEl(this);saveImpFormState()" /></div>
+                      <div><label class="form-label" style="font-size:11px;">Đã trả cước (₫)</label><input id="imp-freight-paid" type="text" inputmode="numeric" class="input" placeholder="0" value="${imf.freightPaid ? new Intl.NumberFormat('vi-VN').format(imf.freightPaid) : '0'}" oninput="formatMoneyEl(this);saveImpFormState()" /></div>
                     </div>
-                  `;
-                })()}
-              </div>
+                    <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:8px;">
+                      <div>
+                        <label class="form-label" style="font-size:11px;">Người bốc xếp về kho</label>
+                        <select id="imp-loader" class="select" onchange="saveImpFormState()">
+                          <option value="">-- Không bốc xếp --</option>
+                          <option value="Xe Nâng" ${curLoader==='Xe Nâng'?'selected':''}>Xe Nâng (Nội bộ)</option>
+                          <option value="Thuê ngoài" ${curLoader==='Thuê ngoài'?'selected':''}>Thuê ngoài (Chi tiền mặt)</option>
+                          <optgroup label="Nhân viên công ty">
+                            ${((state.data.employees && state.data.employees.length > 0) ? state.data.employees : [{name:'Tuấn KA',dept:'Văn Phòng'},{name:'Phi KA',dept:'Văn Phòng'},{name:'Việt KA',dept:'Văn Phòng'},{name:'Hảo KA',dept:'Xe Ba Bánh'},{name:'Thường KA',dept:'Xe 08426'},{name:'Bảo KA',dept:'Máy Xúc CT'},{name:'Khu KA',dept:'Xe 08410'},{name:'Điểm KA',dept:'Xe 29690'},{name:'Trịnh KA (Bảo vệ)',dept:'Bảo vệ'}]).map(e => `<option value="${e.name}" ${curLoader===e.name?'selected':''}>${e.name} (${e.dept})</option>`).join('')}
+                          </optgroup>
+                        </select>
+                      </div>
+                      <div><label class="form-label" style="font-size:11px;">Tiền bốc xếp (₫)</label><input id="imp-loading" type="text" inputmode="numeric" class="input" placeholder="0" value="${imf.loading ? new Intl.NumberFormat('vi-VN').format(imf.loading) : '0'}" oninput="formatMoneyEl(this);saveImpFormState()" /></div>
+                    </div>
+                  </div>` : ''}
+                </div>
 
-              <div class="card">
-                <div class="card-header">
-                  <span class="card-title">${state.mhSubTab==='import'?'2. Chi tiết Phiếu Nhập Hàng':'2. Chi tiết Phiếu Trả Nhập Hàng'}</span>
-                </div>
-                ${(() => {
-                  const imf = state.impForm || {};
-                  const curSup = imf.sup || (suppliers[0] ? suppliers[0].name : '');
-                  const curBranch = imf.branch || 'hq';
-                  const curTr = imf.transporter || '';
-                  const curLoader = imf.loader || '';
-                  return `
-                <div class="form-2" style="margin-bottom:12px;">
-                  <div><label class="form-label">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp (A)</label><select id="imp-sup" class="select" onchange="onImpSupplierChange(this.value)">${suppliers.map(s => `<option value="${s.name}" ${curSup===s.name?'selected':''}>${s.name}</option>`).join('')}</select></div>
-                  <div><label class="form-label">Cơ sở</label><select id="imp-branch" class="select" onchange="saveImpFormState()"><option value="hq" ${curBranch==='hq'?'selected':''}>Trụ sở chính (Tuấn)</option><option value="cn" ${curBranch==='cn'?'selected':''}>Chi nhánh (Thắng)</option></select></div>
-                </div>
-                ${state.mhSubTab==='import' ? `
-                <div style="background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px dashed #cbd5e1;margin-bottom:12px;">
-                  <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-bottom:8px;">
-                    <div>
-                      <label class="form-label" style="font-size:11px;">Đơn vị vận chuyển</label>
-                      <select id="imp-transporter" class="select" onchange="saveImpFormState()">
-                        <option value="">-- Tự vận chuyển / Không thuê --</option>
-                        <optgroup label="Xe công ty (Nội bộ)">
-                          ${['Xe 08426 - Thường KA','Xe 08410 - Khu KA','Xe 29690 - Điểm KA','Xe Ba Bánh - Hảo KA','Xe Nâng'].map(v => `<option value="${v}" ${curTr===v?'selected':''}>${v}</option>`).join('')}
-                        </optgroup>
-                        <optgroup label="Thuê ngoài (Đối tác)">
-                          ${suppliers.map(s => `<option value="${s.name}" ${curTr===s.name?'selected':''}>${s.name}</option>`).join('')}
-                        </optgroup>
-                      </select>
-                    </div>
-                    <div><label class="form-label" style="font-size:11px;">Cước vận chuyển (₫)</label><input id="imp-freight" type="text" inputmode="numeric" class="input" placeholder="0" value="${imf.freight ? new Intl.NumberFormat('vi-VN').format(imf.freight) : '0'}" oninput="formatMoneyEl(this);saveImpFormState()" /></div>
-                    <div><label class="form-label" style="font-size:11px;">Đã trả cước (₫)</label><input id="imp-freight-paid" type="text" inputmode="numeric" class="input" placeholder="0" value="${imf.freightPaid ? new Intl.NumberFormat('vi-VN').format(imf.freightPaid) : '0'}" oninput="formatMoneyEl(this);saveImpFormState()" /></div>
+                <div class="card">
+                  <div class="card-header" style="flex-wrap:wrap; gap:6px;">
+                    <span class="card-title">2. Danh sách hàng hóa (${state.impDraft.length} mã)</span>
+                    <strong style="color:var(--blue);font-size:14px;">${fmtVND(draftTotal)}</strong>
                   </div>
-                  <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:8px;">
-                    <div>
-                      <label class="form-label" style="font-size:11px;">Người bốc xếp về kho</label>
-                      <select id="imp-loader" class="select" onchange="saveImpFormState()">
-                        <option value="">-- Không bốc xếp --</option>
-                        <option value="Xe Nâng" ${curLoader==='Xe Nâng'?'selected':''}>Xe Nâng (Nội bộ)</option>
-                        <option value="Thuê ngoài" ${curLoader==='Thuê ngoài'?'selected':''}>Thuê ngoài (Chi tiền mặt)</option>
-                        <optgroup label="Nhân viên công ty">
-                          ${((state.data.employees && state.data.employees.length > 0) ? state.data.employees : [{name:'Tuấn KA',dept:'Văn Phòng'},{name:'Phi KA',dept:'Văn Phòng'},{name:'Việt KA',dept:'Văn Phòng'},{name:'Hảo KA',dept:'Xe Ba Bánh'},{name:'Thường KA',dept:'Xe 08426'},{name:'Bảo KA',dept:'Máy Xúc CT'},{name:'Khu KA',dept:'Xe 08410'},{name:'Điểm KA',dept:'Xe 29690'},{name:'Trịnh KA (Bảo vệ)',dept:'Bảo vệ'}]).map(e => `<option value="${e.name}" ${curLoader===e.name?'selected':''}>${e.name} (${e.dept})</option>`).join('')}
-                        </optgroup>
-                      </select>
-                    </div>
-                    <div><label class="form-label" style="font-size:11px;">Tiền bốc xếp (₫)</label><input id="imp-loading" type="text" inputmode="numeric" class="input" placeholder="0" value="${imf.loading ? new Intl.NumberFormat('vi-VN').format(imf.loading) : '0'}" oninput="formatMoneyEl(this);saveImpFormState()" /></div>
+                  <div style="position:relative; margin-bottom:10px;">
+                    <input id="imp-smart-prod-input" class="input" style="width:100%; height:34px; font-size:13px;" value="${state.impProdSearch || ''}" oninput="onSmartProdInput('imp', this.value)" onfocus="onSmartProdInput('imp', this.value)" onkeydown="onSmartProdKeydown(event, 'imp')" placeholder="+ Gõ tên hàng hóa để thêm nhanh vào phiếu nhập (VD: xi, cat, thep 10)..." autocomplete="off" />
+                    <div id="imp-smart-prod-dd" style="display:none; position:absolute; left:0; right:0; top:36px; z-index:40; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px rgba(15,23,42,0.16); max-height:260px; overflow-y:auto;"></div>
                   </div>
-                </div>` : ''}
-                <div class="table-scroll" style="border:1px solid var(--border);border-radius:8px;margin-bottom:12px;">
-                  <table>
-                    <thead><tr><th>Hàng hoá</th><th style="width:80px;">SL</th><th style="width:125px;">Đơn giá ĐT (₫)</th><th class="text-right">Thành tiền</th><th style="width:32px;"></th></tr></thead>
-                    <tbody>
-                      ${state.impDraft.length === 0 ? '<tr><td colspan="5" class="text-center" style="padding:16px;color:var(--muted)">Bấm chọn hàng hoá bên trái để thêm</td></tr>' : state.impDraft.map((r, i) => {
-                        const prod = findProductForItem(r);
-                        const dispName = (prod ? prod.name : '') || r.name || '(Chưa rõ tên hàng)';
-                        const dispUnit = (prod ? prod.unit : '') || r.unit || '';
-                        return `
-                        <tr>
-                          <td><strong style="color:var(--accent);">${dispName}</strong>${dispUnit ? ` <span style="font-size:11px;color:var(--muted);">(${dispUnit})</span>` : ''}</td>
-                          <td><input type="text" inputmode="decimal" class="input" style="padding:4px;text-align:center;font-size:12px;" value="${r.qty}" oninput="onImpQtyInput(${i}, this.value)" /></td>
-                          <td><input type="text" inputmode="numeric" class="input" style="padding:4px;text-align:right;font-size:12px;" value="${r.price ? new Intl.NumberFormat('vi-VN').format(r.price) : ''}" placeholder="Nhập giá ĐT" oninput="onImpPriceInput(${i}, this)" /></td>
-                          <td class="text-right" style="font-weight:600;font-size:12px;" id="imp-row-total-${i}">${fmtVND(r.qty * r.price)}</td>
-                          <td class="text-center"><button class="btn btn-outline btn-sm" onclick="saveImpFormState();state.impDraft.splice(${i},1);renderMain()">✕</button></td>
-                        </tr>
-                      `; }).join('')}
-                    </tbody>
-                  </table>
+                  <div class="table-scroll" style="border:1px solid var(--border);border-radius:8px;margin-bottom:12px;">
+                    <table>
+                      <thead><tr><th>Hàng hoá</th><th style="width:80px;">SL</th><th style="width:125px;">Đơn giá ĐT (₫)</th><th class="text-right">Thành tiền</th><th style="width:32px;"></th></tr></thead>
+                      <tbody>
+                        ${state.impDraft.length === 0 ? '<tr><td colspan="5" class="text-center" style="padding:16px;color:var(--muted)">Gõ tên hàng hóa ở ô phía trên để thêm</td></tr>' : state.impDraft.map((r, i) => {
+                          const prod = findProductForItem(r);
+                          const dispName = (prod ? prod.name : '') || r.name || '(Chưa rõ tên hàng)';
+                          const dispUnit = (prod ? prod.unit : '') || r.unit || '';
+                          return `
+                          <tr>
+                            <td><strong style="color:var(--accent);">${dispName}</strong>${dispUnit ? ` <span style="font-size:11px;color:var(--muted);">(${dispUnit})</span>` : ''}</td>
+                            <td><input type="text" inputmode="decimal" class="input" style="padding:4px;text-align:center;font-size:12px;" value="${r.qty}" oninput="onImpQtyInput(${i}, this.value)" /></td>
+                            <td><input type="text" inputmode="numeric" class="input" style="padding:4px;text-align:right;font-size:12px;" value="${r.price ? new Intl.NumberFormat('vi-VN').format(r.price) : ''}" placeholder="Nhập giá ĐT" oninput="onImpPriceInput(${i}, this)" /></td>
+                            <td class="text-right" style="font-weight:600;font-size:12px;" id="imp-row-total-${i}">${fmtVND(r.qty * r.price)}</td>
+                            <td class="text-center"><button class="btn btn-outline btn-sm" onclick="saveImpFormState();state.impDraft.splice(${i},1);renderMain()">✕</button></td>
+                          </tr>
+                        `; }).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+                    <div><strong>Tổng cộng: <span id="imp-draft-total" style="color:var(--blue);font-size:16px;">${fmtVND(draftTotal)}</span></strong></div>
+                    ${state.mhSubTab==='import'
+                      ? `<div style="display:flex;gap:8px;align-items:center;"><input id="imp-paid" type="text" inputmode="numeric" class="input" style="width:140px;" placeholder="Đã trả ngay (₫)" value="${imf.paid ? new Intl.NumberFormat('vi-VN').format(imf.paid) : '0'}" oninput="formatMoneyEl(this);saveImpFormState()" /><button class="btn btn-primary" onclick="submitMultiPurchase('import')">${ico14('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>')}Lưu Phiếu Nhập</button></div>`
+                      : `<button class="btn btn-rose" onclick="submitMultiPurchase('return')">Xác nhận Trả Hàng</button>`}
+                  </div>
                 </div>
-                <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
-                  <div><strong>Tổng cộng: <span id="imp-draft-total" style="color:var(--blue);font-size:16px;">${fmtVND(draftTotal)}</span></strong></div>
-                  ${state.mhSubTab==='import'
-                    ? `<div style="display:flex;gap:8px;align-items:center;"><input id="imp-paid" type="text" inputmode="numeric" class="input" style="width:140px;" placeholder="Đã trả ngay (₫)" value="${imf.paid ? new Intl.NumberFormat('vi-VN').format(imf.paid) : '0'}" oninput="formatMoneyEl(this);saveImpFormState()" /><button class="btn btn-primary" onclick="submitMultiPurchase('import')">${ico14('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>')}Lưu Phiếu Nhập</button></div>`
-                    : `<button class="btn btn-rose" onclick="submitMultiPurchase('return')">Xác nhận Trả Hàng</button>`}
-                </div>
-                `; })()}
               </div>
-            </div>
-            `}
+              `;
+            })()}
             <div class="card">
               <div class="card-header" style="flex-wrap:wrap; gap:8px;">
                 <span class="card-title">Lịch sử Nhập / Trả hàng (${(state.data.purchases||[]).length})</span>
