@@ -323,6 +323,11 @@
       .cb-chip { flex: 0 0 auto; background: #fff; border: 1px solid #cbd5e1; color: #0f172a; border-radius: 99px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
       .cb-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
       .mob-pos-bar { position: fixed; left: 10px; right: 10px; bottom: 70px; z-index: 35; background: #0f172a; color: #fff; border-radius: 12px; padding: 10px 12px; display: flex !important; justify-content: space-between; align-items: center; gap: 10px; box-shadow: 0 8px 20px rgba(15,23,42,.35); }
+      .input, .select { font-size: 14px !important; }
+      .main-content div[style*="background:#e2e8f0"][style*="inline-flex"] { display: flex !important; width: 100% !important; box-sizing: border-box; }
+      .main-content div[style*="background:#e2e8f0"][style*="inline-flex"] > button { flex: 1 1 0 !important; justify-content: center; text-align: center; padding-left: 6px !important; padding-right: 6px !important; min-width: 0; }
+      .mob-date-row { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px; width: 100%; }
+      .mob-date-row input[type="date"] { width: 100% !important; min-width: 0 !important; font-size: 13px !important; padding: 0 6px !important; }
     }
     .mob-only { display: none; }
     @media print {
@@ -6881,8 +6886,43 @@
         const mob = window.matchMedia('(max-width: 768px)').matches;
         window._mfOpen = window._mfOpen || {};
         const isTxt = i => (i.type === 'text' || i.type === 'search') && i.inputMode !== 'numeric' && i.inputMode !== 'decimal';
+        // Gắn gợi ý thông minh (datalist) cho toàn bộ ô tìm kiếm
+        let dl = document.getElementById('smart-search-dl');
+        if (!dl) { dl = document.createElement('datalist'); dl.id = 'smart-search-dl'; document.body.appendChild(dl); }
+        const hints = new Set();
+        (state.data && state.data.customers || []).forEach(c => { if (c.name) hints.add(c.name); if (c.group) hints.add(c.group); });
+        (state.data && state.data.products || []).forEach(p => { if (p.name) hints.add(p.name); if (p.category) hints.add(p.category); });
+        (state.data && state.data.suppliers || []).forEach(s => { if (s.name) hints.add(s.name); });
+        (state.data && state.data.sales || []).slice(0, 30).forEach(s => { if (s.code) hints.add(s.code); });
+        dl.innerHTML = Array.from(hints).slice(0, 120).map(v => `<option value="${String(v).replace(/"/g, '&quot;')}"></option>`).join('');
         mc.querySelectorAll('input.input').forEach(inp => {
-          if (!mob || !isTxt(inp) || inp.dataset.mf || inp.closest('table')) return;
+          if (isTxt(inp) && !inp.getAttribute('list') && /tìm|gõ tên/i.test(inp.placeholder || '')) {
+            inp.setAttribute('list', 'smart-search-dl');
+          }
+        });
+        // Gom cặp ô ngày Từ - Đến thành 1 hàng ngang 2 cột trên điện thoại
+        if (mob) {
+          mc.querySelectorAll('input[type="date"]').forEach(d1 => {
+            if (d1.closest('.mob-date-row')) return;
+            const par = d1.parentElement;
+            if (!par) return;
+            const dates = Array.from(par.querySelectorAll(':scope > input[type="date"]'));
+            if (dates.length === 2 && dates[0] === d1) {
+              const d2 = dates[1];
+              const row = document.createElement('div');
+              row.className = 'mob-date-row';
+              if (d1.classList.contains('mf-x')) row.classList.add('mf-x');
+              const s1 = d1.previousElementSibling, s2 = d2.previousElementSibling;
+              if (s1 && s1.tagName === 'SPAN' && /từ/i.test(s1.textContent)) s1.style.display = 'none';
+              if (s2 && s2.tagName === 'SPAN' && /đến/i.test(s2.textContent)) s2.style.display = 'none';
+              par.insertBefore(row, d1);
+              row.appendChild(d1);
+              row.appendChild(d2);
+            }
+          });
+        }
+        mc.querySelectorAll('input.input').forEach(inp => {
+          if (!mob || !isTxt(inp) || inp.dataset.mf || inp.closest('table, .form-grid, .cb-form-card')) return;
           let anc = inp.parentElement, found = null;
           for (let i = 0; i < 3 && anc && anc !== mc; i++, anc = anc.parentElement) {
             if (anc.querySelector('table')) break;
@@ -6893,7 +6933,7 @@
           if (!found) return;
           inp.dataset.mf = '1';
           found.classList.add('mfilter');
-          found.querySelectorAll('select, input[type="date"]').forEach(x => {
+          found.querySelectorAll('select, input[type="date"], .mob-date-row').forEach(x => {
             x.classList.add('mf-x');
             const pv = x.previousElementSibling;
             if (x.type === 'date' && pv && pv.tagName === 'SPAN') pv.classList.add('mf-x');
