@@ -908,6 +908,13 @@
       return true;
     }
 
+    function isNoStockProduct(p) {
+      if (!p) return false;
+      const cat = (p.category || '').toLowerCase();
+      const nm = (p.name || '').toLowerCase();
+      return !!(p.noStock || cat === 'chuyển tải' || /chuyển tải/i.test(nm));
+    }
+
     // 1. TỔNG QUAN
     function renderOverview(el) {
       const u = state.currentUser;
@@ -1000,11 +1007,16 @@
           const prod = (state.data.products || []).find(p => p.id === it.productId || p.name === it.name);
           const isCaMay = (prod && prod.category === 'Ca máy') || /máy xúc|máy đục|máy đầm/i.test(it.name || '');
           const isChuyenTai = /chuyển tải/i.test(it.name || '');
+          const isFreshConcrete = /bê tông\s*m\d+|bơm\s*(tĩnh|cần)/i.test(it.name || '');
           const itemRev = sign * (it.qty || 0) * (it.price || 0);
           const itemCost = sign * (it.supQty !== undefined ? it.supQty : (it.qty || 0)) * (it.cost || 0);
           if (s.isReturn && it.returnFromTruck && fleetMap[it.returnFromTruck]) {
             fleetMap[it.returnFromTruck].rev += itemRev;
             fleetMap[it.returnFromTruck].exp += itemCost;
+          } else if ((isFreshConcrete || /văn phòng/i.test(s.truck || '')) && !tc) {
+            hasExtItem = true;
+            extRev += itemRev;
+            extExp += itemCost;
           } else if (!it.supplier || it.supplier === 'Kho công ty') {
             const hasExt = (s.extDriver || 0) > 0 || !!(s.extDriverName || '').trim();
             if ((isCaMay || isChuyenTai) && !tc && hasExt) {
@@ -2566,7 +2578,7 @@
       askConfirmDelete(`Bạn có chắc chắn muốn hủy đơn "${s.code}" (${s.customer})? Tồn kho sẽ được hoàn trả lại.`, () => {
         s.items.forEach(it => {
           const p = state.data.products.find(pr => pr.id === it.productId);
-          if (p) { if (s.branch === 'cn') p.stockCN += it.qty; else p.stockHQ += it.qty; }
+          if (p && !isNoStockProduct(p)) { if (s.branch === 'cn') p.stockCN += it.qty; else p.stockHQ += it.qty; }
         });
         state.data.sales.splice(idx, 1);
         logAudit('Hủy đơn bán', `${s.code} - ${s.customer} (Hoàn kho)`);
@@ -2704,7 +2716,7 @@
         const p = state.data.products.find(x => x.id === r.productId);
         const qty = Number(r.qty) || 0;
         const price = Number(r.price) || 0;
-        if (p) { if (state.posBranch === 'hq') p.stockHQ += qty; else p.stockCN += qty; }
+        if (p && !isNoStockProduct(p)) { if (state.posBranch === 'hq') p.stockHQ += qty; else p.stockCN += qty; }
         const lineTotal = -(qty * price);
         totalAbs += qty * price;
         return { productId: p ? p.id : r.productId, name: p ? p.name : '', unit: p ? p.unit : '', qty, price, cost: p ? (p.cost || 0) : 0, total: lineTotal };
@@ -2749,7 +2761,7 @@
           const p = state.data.products.find(x => x.id === c.productId);
           if (!c.supplier || c.supplier === 'Kho công ty') {
             hasKhoRet = true;
-            if (p) { if (state.posBranch === 'hq') p.stockHQ += c.qty; else p.stockCN += c.qty; }
+            if (p && !isNoStockProduct(p)) { if (state.posBranch === 'hq') p.stockHQ += c.qty; else p.stockCN += c.qty; }
           } else {
             const retCost = c.qty * (c.cost || (p ? p.cost : 0) || 0);
             state.data.purchaseReturns.unshift({
@@ -2790,12 +2802,19 @@
 
       const useCommonForAll = document.getElementById('pos-use-common-dep') ? document.getElementById('pos-use-common-dep').checked : false;
       let totalDepositDeducted = 0;
+      const truckPreCheck = document.getElementById('pos-truck') ? document.getElementById('pos-truck').value.trim() : '';
+      const isFleetTruckPos = ['Xe Nâng', 'Xe Ba Bánh', 'Xe 08426', 'Xe 29690', 'Xe 08410', 'Máy Xúc CT'].some(f => truckPreCheck.includes(f));
       state.posCart.forEach(c => {
         const p = state.data.products.find(x => x.id === c.productId);
+        if (isNoStockProduct(p) && isFleetTruckPos && (!c.supplier || c.supplier === 'Kho công ty')) {
+          c.cost = 0;
+        }
         if (!c.supplier || c.supplier === 'Kho công ty') {
           const wqty = c.supQty !== undefined ? c.supQty : c.qty;
-          if (state.posBranch === 'hq') p.stockHQ = Math.max(0, p.stockHQ - wqty);
-          else p.stockCN = Math.max(0, p.stockCN - wqty);
+          if (p && !isNoStockProduct(p)) {
+            if (state.posBranch === 'hq') p.stockHQ = Math.max(0, p.stockHQ - wqty);
+            else p.stockCN = Math.max(0, p.stockCN - wqty);
+          }
         } else if (!state.editingSaleId) {
           const sqty = c.supQty !== undefined ? c.supQty : c.qty;
           const pTotal = sqty * (c.cost || 0);
@@ -2871,7 +2890,7 @@
           (old.items || []).forEach(it => {
             if (!it.supplier || it.supplier === 'Kho công ty') {
               const p = state.data.products.find(x => x.id === it.productId);
-              if (p) { if (old.branch === 'hq') p.stockHQ += it.qty; else p.stockCN += it.qty; }
+              if (p && !isNoStockProduct(p)) { if (old.branch === 'hq') p.stockHQ += it.qty; else p.stockCN += it.qty; }
             }
           });
           old.branch = state.posBranch; old.customer = customer; old.address = address;
@@ -2967,9 +2986,10 @@
       const q = (state.stockSearch || '').toLowerCase().trim();
       const catF = state.stockCatFilter || 'all';
       const stF = state.stockStatusFilter || 'all';
-      const cats = Array.from(new Set(state.data.products.map(p => p.category || 'Khác'))).sort();
+      const stockableProds = (state.data.products || []).filter(p => !isNoStockProduct(p));
+      const cats = Array.from(new Set(stockableProds.map(p => p.category || 'Khác'))).sort();
 
-      const filtered = state.data.products.filter(p => {
+      const filtered = stockableProds.filter(p => {
         const tot = (showHQ ? (p.stockHQ || 0) : 0) + (showCN ? (p.stockCN || 0) : 0);
         if (catF !== 'all' && (p.category || 'Khác') !== catF) return false;
         if (stF === 'in' && tot <= 0) return false;
@@ -2992,7 +3012,7 @@
           <div class="stats-3" style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;">
             <div class="card" style="padding:14px 18px;">
               <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;">Tổng mặt hàng</div>
-              <div style="font-size:22px;font-weight:800;color:var(--text);margin-top:4px;">${filtered.length} <span style="font-size:12px;font-weight:500;color:var(--muted);">/ ${state.data.products.length} SP</span></div>
+              <div style="font-size:22px;font-weight:800;color:var(--text);margin-top:4px;">${filtered.length} <span style="font-size:12px;font-weight:500;color:var(--muted);">/ ${stockableProds.length} SP</span></div>
             </div>
             <div class="card" style="padding:14px 18px;">
               <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;">Tổng giá trị tồn kho</div>
@@ -5078,12 +5098,16 @@
           const qty = Number(it.qty) || 0;
           const pr = Number(it.price) || 0;
           keys.forEach(k => {
-            if (!purStatByName[k]) purStatByName[k] = { val: 0, qty: 0, count: 0, pending: 0, sups: {} };
+            if (!purStatByName[k]) purStatByName[k] = { val: 0, qty: 0, count: 0, pending: 0, lumpSum: 0, sups: {} };
             const st = purStatByName[k];
-            if (!st.sups[sup]) st.sups[sup] = { val: 0, qty: 0, count: 0, pending: 0, lastDate: '' };
+            if (!st.sups[sup]) st.sups[sup] = { val: 0, qty: 0, count: 0, pending: 0, lumpSum: 0, lastDate: '' };
             if (pr > 0 && qty > 0) {
               st.val += qty * pr; st.qty += qty; st.count++;
               st.sups[sup].val += qty * pr; st.sups[sup].qty += qty; st.sups[sup].count++;
+              if (/chuyển tải/i.test(nm) && pr > 300000) {
+                st.lumpSum++;
+                st.sups[sup].lumpSum++;
+              }
               if ((pur.date || '') >= st.sups[sup].lastDate) st.sups[sup].lastDate = pur.date || '';
             } else {
               st.pending++;
@@ -5114,12 +5138,15 @@
       const getProdStats = (p) => {
         const nm = (p.name || '').trim().toLowerCase();
         const st = purStatByName[p.id] || purStatByName[nm] || null;
+        const noSt = isNoStockProduct(p);
         const supMap = {};
         if (st && st.sups) {
           Object.entries(st.sups).forEach(([sup, v]) => {
             supMap[sup] = {
               supplier: sup,
               price: v.qty > 0 ? Math.round(v.val / v.qty) : 0,
+              totalVal: v.val,
+              lumpSum: v.lumpSum || 0,
               count: v.count,
               pending: v.pending,
               qty: v.qty
@@ -5128,17 +5155,21 @@
         }
         (p.supplierPrices || []).forEach(sp => {
           if (!supMap[sp.supplier]) {
-            supMap[sp.supplier] = { supplier: sp.supplier, price: Number(sp.price) || 0, count: 0, pending: 0, qty: 0, manual: true };
+            supMap[sp.supplier] = { supplier: sp.supplier, price: Number(sp.price) || 0, count: 0, pending: 0, lumpSum: 0, qty: 0, manual: true };
           }
         });
         const supList = Object.values(supMap).sort((a, b) => (b.qty - a.qty) || (b.count - a.count));
-        const avgCost = (st && st.qty > 0) ? Math.round(st.val / st.qty) : (p.cost || 0);
+        const hasLumpSum = noSt && !!(st && st.lumpSum > 0);
+        const avgCost = hasLumpSum ? (p.cost || 0) : ((st && st.qty > 0) ? Math.round(st.val / st.qty) : (p.cost || 0));
         const lastSell = lastSellByKey[p.id] || lastSellByKey[nm] || null;
         const marketPrice = lastSell ? lastSell.price : (p.retail || 0);
         return {
           avgCost,
           costCount: st ? st.count : 0,
           pendingCost: st ? st.pending : 0,
+          hasLumpSum,
+          lumpSumCount: st ? (st.lumpSum || 0) : 0,
+          totalPurVal: st ? st.val : 0,
           supList,
           marketPrice,
           lastSellDate: lastSell ? lastSell.date : ''
@@ -5207,15 +5238,16 @@
                           <td><strong>${p.name}</strong> <span style="font-size:11px;color:var(--muted)">(${p.unit})</span></td>
                           <td><span class="badge badge-hq">${p.category || 'Khác'}</span></td>
                           <td class="text-right" style="min-width:210px;">
-                            <div style="font-weight:700;color:#0f172a;">${fmtVND(st.avgCost)} ${st.costCount > 0 ? `<span style="font-size:10px;font-weight:500;color:var(--muted);">(TB ${st.costCount}đ)</span>` : ''}</div>
+                            <div style="font-weight:700;color:#0f172a;">${fmtVND(st.avgCost)} ${st.hasLumpSum ? `<span style="font-size:10px;font-weight:600;color:#0369a1;">(phân bổ ngoài)</span>` : (st.costCount > 0 ? `<span style="font-size:10px;font-weight:500;color:var(--muted);">(TB ${st.costCount}đ)</span>` : '')}</div>
+                            ${st.hasLumpSum ? `<div style="font-size:10px;color:#0369a1;">ⓘ ${st.lumpSumCount} phiếu nhập gộp thành tiền (Tổng nhập: ${fmtVND(st.totalPurVal)})</div>` : ''}
                             ${st.pendingCost > 0 ? `<div style="font-size:10px;color:#b45309;">⏳ ${st.pendingCost} dòng chờ chốt giá (chưa tính vào TB)</div>` : ''}
-                            ${visibleSups.length > 0 ? `<div style="display:flex;flex-direction:column;gap:2px;margin-top:3px;align-items:flex-end;">${visibleSups.map(sp => `<span style="font-size:11px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:1px 6px;color:#334155;"><b>${sp.supplier}:</b> ${sp.price > 0 ? fmtVND(sp.price) : '<span style="color:#b45309;">Chờ chốt giá</span>'}${sp.count > 0 ? ` <span style="color:var(--muted);">(${sp.count}đ)</span>` : ''}${sp.pending > 0 && sp.price > 0 ? ` <span style="color:#b45309;">+${sp.pending} chờ</span>` : ''}</span>`).join('')}</div>` : ''}
+                            ${visibleSups.length > 0 ? `<div style="display:flex;flex-direction:column;gap:2px;margin-top:3px;align-items:flex-end;">${visibleSups.map(sp => `<span style="font-size:11px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;padding:1px 6px;color:#334155;"><b>${sp.supplier}:</b> ${sp.lumpSum > 0 ? `Tổng ${fmtVND(sp.totalVal)} <span style="color:#0369a1;">(gộp thành tiền)</span>` : (sp.price > 0 ? fmtVND(sp.price) : '<span style="color:#b45309;">Chờ chốt giá</span>')}${sp.count > 0 ? ` <span style="color:var(--muted);">(${sp.count}đ)</span>` : ''}${sp.pending > 0 && sp.price > 0 ? ` <span style="color:#b45309;">+${sp.pending} chờ</span>` : ''}</span>`).join('')}</div>` : ''}
                           </td>
                           <td class="text-right">
                             <div style="font-weight:700;color:var(--blue)">${fmtVND(st.marketPrice)}</div>
                             ${st.lastSellDate ? `<div style="font-size:10px;color:var(--muted);">Gần nhất: ${fmtDateVN(st.lastSellDate)}</div>` : (st.marketPrice === 0 ? `<div style="font-size:10px;color:#b45309;">Chưa có giá bán</div>` : '')}
                           </td>
-                          <td class="text-right" style="font-weight:700;">${getStockDisplay(p)} ${p.unit}</td>
+                          <td class="text-right" style="font-weight:700;">${isNoStockProduct(p) ? '<span class="badge" style="background:#f1f5f9;color:#475569;">Không tồn kho</span>' : `${getStockDisplay(p)} ${p.unit}`}</td>
                           <td class="text-right" style="white-space:nowrap;">
                             <button class="btn btn-outline btn-sm" onclick="openEditProdModal('${p.id}')">Sửa</button>
                             <button class="btn btn-outline btn-sm" style="color:var(--rose)" onclick="deleteProductItem('${p.id}')">Xóa</button>
@@ -5950,7 +5982,7 @@
       askConfirmDelete(`Bạn có chắc chắn muốn xóa phiếu nhập "${pur.code}" (${pur.supplier})? Tồn kho sẽ được trừ ngược lại.`, () => {
         (pur.items || []).forEach(it => {
           const prod = state.data.products.find(x => x.id === it.productId);
-          if (prod) {
+          if (prod && !isNoStockProduct(prod)) {
             if (pur.branch === 'cn') prod.stockCN = Math.max(0, (prod.stockCN || 0) - it.qty);
             else prod.stockHQ = Math.max(0, (prod.stockHQ || 0) - it.qty);
           }
@@ -5975,7 +6007,7 @@
         if (old) {
           (old.items || []).forEach(it => {
             const prod = state.data.products.find(x => x.id === it.productId);
-            if (prod) {
+            if (prod && !isNoStockProduct(prod)) {
               if (old.branch === 'cn') prod.stockCN = Math.max(0, (prod.stockCN || 0) - it.qty);
               else prod.stockHQ = Math.max(0, (prod.stockHQ || 0) - it.qty);
             }
@@ -5985,9 +6017,12 @@
       valid.forEach(r => {
         const p = state.data.products.find(x => x.id === r.productId);
         if (!p) return;
+        const noSt = isNoStockProduct(p);
         if (mode === 'import') {
-          if (branch === 'cn') p.stockCN = (p.stockCN || 0) + r.qty; else p.stockHQ = (p.stockHQ || 0) + r.qty;
-          if (r.price > 0) {
+          if (!noSt) {
+            if (branch === 'cn') p.stockCN = (p.stockCN || 0) + r.qty; else p.stockHQ = (p.stockHQ || 0) + r.qty;
+          }
+          if (r.price > 0 && !(noSt && r.price > 300000)) {
             p.cost = r.price;
             if (!p.supplierPrices) p.supplierPrices = [];
             const exSp = p.supplierPrices.find(sp => sp.supplier === supplier);
@@ -5995,7 +6030,9 @@
             else p.supplierPrices.push({ supplier, price: r.price });
           }
         } else {
-          if (branch === 'cn') p.stockCN = Math.max(0, (p.stockCN || 0) - r.qty); else p.stockHQ = Math.max(0, (p.stockHQ || 0) - r.qty);
+          if (!noSt) {
+            if (branch === 'cn') p.stockCN = Math.max(0, (p.stockCN || 0) - r.qty); else p.stockHQ = Math.max(0, (p.stockHQ || 0) - r.qty);
+          }
         }
       });
       if (mode === 'import') {
