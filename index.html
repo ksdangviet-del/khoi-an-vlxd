@@ -264,19 +264,26 @@
       .main-content .btn-sm { height: 34px; }
       .main-content label, .main-content .form-label { white-space: normal; }
       /* Bảng -> thẻ gọn trên điện thoại */
-      .main-content table.mcards, .main-content table.mcards tbody { display: block; width: 100%; }
+      .main-content table.mcards, .main-content table.mcards tbody, .main-content table.mcards tfoot { display: block; width: 100%; }
       .main-content table.mcards thead { display: none; }
-      .main-content table.mcards tr { display: block; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
-      .main-content table.mcards td { display: flex !important; justify-content: space-between; align-items: center; gap: 10px; padding: 3.5px 0 !important; border: none !important; text-align: right !important; white-space: normal !important; font-size: 12.5px; }
-      .main-content table.mcards td::before { content: attr(data-label); font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase; text-align: left; flex: 0 0 36%; }
+      .main-content table.mcards tr { display: block; width: 100%; box-sizing: border-box; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+      .main-content table.mcards td { display: flex !important; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 4px 0 !important; border: none !important; text-align: right !important; white-space: normal !important; font-size: 12.5px; width: 100%; box-sizing: border-box; }
+      .main-content table.mcards td::before { content: attr(data-label); font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase; text-align: left; flex: 0 0 36%; padding-top: 1px; }
+      .main-content table.mcards .mcard-val { flex: 1 1 0; min-width: 0; text-align: right; word-break: break-word; }
+      .main-content table.mcards .mcard-val:has(button) { display: flex; justify-content: flex-end; align-items: center; gap: 6px; flex-wrap: wrap; }
       .main-content table.mcards td.mcard-empty, .main-content table.mcards td:empty, .main-content table.mcards td[data-label=""]::before { display: none !important; }
-      .main-content table.mcards td[colspan] { display: block !important; text-align: center !important; }
+      .main-content table.mcards td[colspan] { display: block !important; text-align: left !important; font-weight: 700; }
       .main-content table.mcards td[colspan]::before { display: none; }
       .table-wrap, .main-content [style*="overflow-x:auto"] { overflow-x: visible !important; }
+      /* Modal không bị cắt mép trái trên điện thoại */
+      .modal-backdrop { padding: 8px !important; align-items: flex-start !important; }
+      .modal-box { padding: 14px !important; max-width: 100% !important; width: 100% !important; box-sizing: border-box; overflow-x: auto !important; }
+      #print-area { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
       .topbar { align-items: center; }
       .page-title { font-size: 17px; white-space: nowrap; }
-      #notif-btn { font-size: 0 !important; width: 34px; padding: 0; justify-content: center; }
-      #notif-btn svg { margin: 0 !important; }
+      #notif-btn { position: relative; font-size: 0 !important; width: 36px; height: 36px; padding: 0 !important; justify-content: center; overflow: visible !important; }
+      #notif-btn svg { margin: 0 !important; flex-shrink: 0; }
+      #notif-badge { position: absolute !important; top: -5px; right: -5px; margin: 0 !important; min-width: 17px; height: 17px; line-height: 15px; padding: 0 4px !important; text-align: center; font-size: 10px !important; border: 1.5px solid #fff; box-sizing: border-box; }
       .branch-btn { flex: 1 1 auto; }
       .top-mid .select, .top-mid .input { width: auto; min-width: 90px; flex: 1; }
     }
@@ -3949,10 +3956,23 @@
       const commonDeposit = parseMoney(document.getElementById('ct-common-deposit') ? document.getElementById('ct-common-deposit').value : '0') + parseMoney(document.getElementById('ct-add-deposit') ? document.getElementById('ct-add-deposit').value : '0');
       if (!customer) return showToast('Vui lòng nhập Tên khách hàng!');
       if (type === 'contract') ensureCustomerExists(customer, address);
-      const validItems = state.contractDraftItems.filter(r => r.price > 0).map(r => {
+      // Đồng bộ trực tiếp từ các ô nhập trong bảng sản phẩm (tránh mất dữ liệu khi chưa kích hoạt oninput)
+      const ctRows = document.querySelectorAll('#ct-modal tbody tr');
+      if (ctRows.length > 0 && state.contractDraftItems.length === ctRows.length) {
+        ctRows.forEach((tr, idx) => {
+          const sel = tr.querySelector('select');
+          const ins = tr.querySelectorAll('input');
+          if (sel) state.contractDraftItems[idx].productId = sel.value;
+          if (ins[0]) state.contractDraftItems[idx].price = parseMoney(ins[0].value);
+          if (ins[1]) state.contractDraftItems[idx].deposit = parseMoney(ins[1].value);
+          if (ins[2]) state.contractDraftItems[idx].addDeposit = parseMoney(ins[2].value);
+        });
+      }
+      const validItems = state.contractDraftItems.filter(r => Number(r.price) > 0 || Number(r.deposit) > 0 || Number(r.addDeposit) > 0).map(r => {
         const p = state.data.products.find(x => x.id === r.productId);
-        return { productId: p.id, name: p.name, unit: p.unit, qty: r.qty, price: r.price, deposit: (r.deposit || 0) + (r.addDeposit || 0), depositUsed: 0 };
-      });
+        if (!p) return null;
+        return { productId: p.id, name: p.name, unit: p.unit, qty: r.qty || 100, price: Number(r.price) || 0, deposit: (Number(r.deposit) || 0) + (Number(r.addDeposit) || 0), depositUsed: 0 };
+      }).filter(Boolean);
       if (validItems.length === 0) return showToast('Vui lòng nhập ít nhất 1 sản phẩm hợp lệ!');
       if (!state.data.contracts) state.data.contracts = [];
       if (state.editingContractId) {
@@ -6826,7 +6846,7 @@
         if (!mc) return;
         const mob = window.matchMedia('(max-width: 768px)').matches;
         window._mfOpen = window._mfOpen || {};
-        const isTxt = i => i.type === 'text' || i.type === 'search';
+        const isTxt = i => (i.type === 'text' || i.type === 'search') && i.inputMode !== 'numeric' && i.inputMode !== 'decimal';
         mc.querySelectorAll('input.input').forEach(inp => {
           if (!mob || !isTxt(inp) || inp.dataset.mf || inp.closest('table')) return;
           let anc = inp.parentElement, found = null;
@@ -6861,18 +6881,44 @@
           const ths = t.querySelectorAll('thead th');
           if (ths.length < 4 || t.classList.contains('mcards')) return;
           const labels = Array.from(ths).map(th => (th.textContent || '').trim());
-          t.querySelectorAll('tbody tr').forEach(tr => {
+          t.querySelectorAll('tbody tr, tfoot tr').forEach(tr => {
             Array.from(tr.children).forEach((td, i) => {
               if (!td.hasAttribute('colspan')) {
                 td.setAttribute('data-label', labels[i] || '');
                 const txt = (td.textContent || '').trim();
-                if (!td.querySelector('button, input, select') && (txt === '' || txt === '—' || txt === '-')) td.classList.add('mcard-empty');
+                if (!td.querySelector('button, input, select') && (txt === '' || txt === '—' || txt === '-')) {
+                  td.classList.add('mcard-empty');
+                } else if (!td.querySelector(':scope > .mcard-val')) {
+                  const wrap = document.createElement('div');
+                  wrap.className = 'mcard-val';
+                  while (td.firstChild) wrap.appendChild(td.firstChild);
+                  td.appendChild(wrap);
+                }
               }
             });
           });
           t.classList.add('mcards');
         });
       }
+      // Hỗ trợ Lưu & Chia sẻ trực tiếp (Zalo, Tệp, Ảnh) cho mọi file Ảnh/Excel trên điện thoại
+      const origAnchorClick = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function() {
+        const fname = this.getAttribute('download');
+        const href = this.getAttribute('href') || '';
+        if (fname && (href.startsWith('blob:') || href.startsWith('data:')) && navigator.share && navigator.canShare && window.matchMedia('(max-width: 768px)').matches) {
+          fetch(href).then(r => r.blob()).then(blob => {
+            const file = new File([blob], fname, { type: blob.type || 'application/octet-stream' });
+            if (navigator.canShare({ files: [file] })) {
+              return navigator.share({ files: [file], title: fname }).catch(err => {
+                if (err && err.name !== 'AbortError') origAnchorClick.call(this);
+              });
+            }
+            origAnchorClick.call(this);
+          }).catch(() => origAnchorClick.call(this));
+          return;
+        }
+        return origAnchorClick.call(this);
+      };
       let tm = null;
       const start = () => {
         const mc = document.getElementById('main-content');
@@ -6885,12 +6931,18 @@
     })();
 
     function isSoundOn() {
-      return localStorage.getItem('ka_sound') !== '0';
+      try {
+        const v = localStorage.getItem('ka_sound');
+        if (v !== null) return v !== '0';
+      } catch (e) {}
+      return window._kaSoundOn !== false;
     }
     function toggleAppSound() {
-      localStorage.setItem('ka_sound', isSoundOn() ? '0' : '1');
+      const next = !isSoundOn();
+      window._kaSoundOn = next;
+      try { localStorage.setItem('ka_sound', next ? '1' : '0'); } catch (e) {}
       openNotifPanel();
-      showToast(isSoundOn() ? 'Đã bật âm báo!' : 'Đã tắt âm báo!');
+      showToast(next ? 'Đã bật âm báo!' : 'Đã tắt âm báo!');
     }
     function playNotifBeep() {
       if (!isSoundOn()) return;
@@ -6956,10 +7008,13 @@
     }
 
     function openNotifPanel() {
+      const modal = document.getElementById('invoice-modal');
+      const area = document.getElementById('print-area');
+      if (!modal || !area) return;
       const u = state.currentUser;
       const uid = u ? (u.id || u.username) : '';
       const list = getVisibleNotifsForUser(u);
-      document.getElementById('print-area').innerHTML = `
+      area.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap;padding-right:64px;">
           <h3 style="margin:0;font-size:16px;">Thông báo (${list.length})</h3>
           <div style="display:flex;gap:6px;">
@@ -6978,7 +7033,8 @@
           </div>`;
         }).join('')}
       `;
-      document.getElementById('invoice-modal').classList.add('open');
+      modal.style.zIndex = '90';
+      modal.classList.add('open');
     }
 </script>
 </body>
