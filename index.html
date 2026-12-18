@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --bg-app: #f8fafc;
@@ -628,7 +629,10 @@
         state.data = JSON.parse(JSON.stringify(INITIAL_DATA));
       }
     }
-    function saveData() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); }
+    function saveData() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+      if (typeof scheduleCloudSync === 'function') scheduleCloudSync();
+    }
     function fmtVND(n) { return new Intl.NumberFormat('vi-VN').format(Math.round(n)) + ' ₫'; }
     function fmtDateVN(d) {
       if (!d) return '';
@@ -949,7 +953,10 @@
           const isChuyenTai = /chuyển tải/i.test(it.name || '');
           const itemRev = sign * (it.qty || 0) * (it.price || 0);
           const itemCost = sign * (it.supQty !== undefined ? it.supQty : (it.qty || 0)) * (it.cost || 0);
-          if (!it.supplier || it.supplier === 'Kho công ty') {
+          if (s.isReturn && it.returnFromTruck && fleetMap[it.returnFromTruck]) {
+            fleetMap[it.returnFromTruck].rev += itemRev;
+            fleetMap[it.returnFromTruck].exp += itemCost;
+          } else if (!it.supplier || it.supplier === 'Kho công ty') {
             const hasExt = (s.extDriver || 0) > 0 || !!(s.extDriverName || '').trim();
             if ((isCaMay || isChuyenTai) && !tc && hasExt) {
               hasExtItem = true;
@@ -966,7 +973,7 @@
               khoRev += itemRev;
               khoExp += itemCost;
             }
-          } else if (tc) {
+          } else if (tc && !s.isReturn) {
             fleetMap[tc].rev += itemRev;
             fleetMap[tc].exp += itemCost;
           } else {
@@ -975,11 +982,9 @@
             extExp += itemCost;
           }
         });
-        if (!s.isReturn) {
-          if (hasKhoItem) khoExp += (s.freight || 0) + (s.loading || 0);
-          if (tc) fleetMap[tc].exp += (s.extDriver || 0);
-          else if (hasExtItem) extExp += (s.extDriver || 0) + (s.loading || 0);
-        }
+        if (hasKhoItem) khoExp += (s.freight || 0) + (s.loading || 0);
+        if (tc) fleetMap[tc].exp += (s.extDriver || 0);
+        else if (hasExtItem) extExp += (s.extDriver || 0) + (s.loading || 0);
       });
       // Cộng lương tài xế tháng hiện tại vào chi phí từng đầu xe
       const curMo = (ovTo || ovFrom || state.empMonth || new Date().toISOString().slice(0, 7)).slice(0, 7);
@@ -2198,6 +2203,23 @@
                             <input type="text" inputmode="numeric" class="input" style="height:30px; padding:0 6px; font-size:12px; text-align:right;" value="${c.price ? new Intl.NumberFormat('vi-VN').format(c.price) : '0'}" title="Đơn giá hoàn" oninput="onPosCartPrice(${i}, this)" />
                             <div class="text-right" id="pos-row-total-${i}" style="font-weight:700; color:var(--rose); font-size:12px;">-${fmtVND(c.qty * c.price)}</div>
                           </div>
+                          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:4px;">
+                            <select class="select" style="height:26px; padding:0 6px; font-size:11px;" title="Nơi nhận hàng trả" onchange="state.posCart[${i}].supplier=this.value;renderMain()">
+                              <option value="Kho công ty" ${(!c.supplier || c.supplier==='Kho công ty')?'selected':''}>Nhập lại Kho Cty</option>
+                              ${(state.data.suppliers||[]).map(sup => `<option value="${sup.name}" ${c.supplier===sup.name?'selected':''}>Trả thẳng NCC: ${sup.name}</option>`).join('')}
+                            </select>
+                            <select class="select" style="height:26px; padding:0 6px; font-size:11px;" title="Hoàn doanh thu từ (nếu khác)" onchange="state.posCart[${i}].returnFromTruck=this.value;renderMain()">
+                              <option value="" ${!c.returnFromTruck?'selected':''}>Hoàn DT: Mặc định</option>
+                              ${['Xe Nâng','Xe Ba Bánh','Xe 08426','Xe 29690','Xe 08410','Máy Xúc CT'].map(f => `<option value="${f}" ${c.returnFromTruck===f?'selected':''}>Hoàn DT: ${f}</option>`).join('')}
+                            </select>
+                          </div>
+                          ${(() => {
+                            const lastSale = (state.data.sales || []).find(s => !s.isReturn && custName && (s.customer||'').toLowerCase() === custName.toLowerCase() && (s.truck||'').trim() && (s.items||[]).some(it => it.productId === c.productId || it.name === c.name));
+                            if (!lastSale) return '';
+                            const fHit = ['Xe Nâng','Xe Ba Bánh','Xe 08426','Xe 29690','Xe 08410','Máy Xúc CT'].find(f => (lastSale.truck||'').includes(f));
+                            if (!fHit) return '';
+                            return `<div style="font-size:10.5px;color:#1e40af;margin-top:3px;">Gợi ý: Giao gần nhất bởi <b>${fHit}</b> (${fmtDateVN(lastSale.date)}) <button type="button" style="border:none;background:#dbeafe;color:#1e40af;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;cursor:pointer;" onclick="state.posCart[${i}].returnFromTruck='${fHit}';renderMain()">Chọn ${fHit}</button></div>`;
+                          })()}
                         ` : `
                           <div style="display:grid; grid-template-columns: 1.3fr 0.7fr 1fr 1fr; gap:6px; align-items:center;">
                             <select class="select" style="height:30px; padding:0 6px; font-size:11px;" onchange="onPOSCartSupplierChange(${i}, this.value)">
@@ -2564,21 +2586,55 @@
 
       if (state.posOrderMode === 'return') {
         const batch = document.getElementById('pos-batch') ? document.getElementById('pos-batch').value.trim() || 'Đợt 1' : 'Đợt 1';
+        const truck = document.getElementById('pos-truck') ? document.getElementById('pos-truck').value.trim() : '';
+        const freight = parseMoney(document.getElementById('pos-freight') ? document.getElementById('pos-freight').value : '0');
+        const loading = parseMoney(document.getElementById('pos-loading') ? document.getElementById('pos-loading').value : '0');
+        const loader = document.getElementById('pos-loader') ? document.getElementById('pos-loader').value.trim() : '';
+        const extDriver = parseMoney(document.getElementById('pos-ext-driver') ? document.getElementById('pos-ext-driver').value : '0');
+        const extDriverName = document.getElementById('pos-ext-driver-name') ? document.getElementById('pos-ext-driver-name').value.trim() : '';
+        const todayStr = new Date().toISOString().slice(0, 10);
+        if (!state.data.purchaseReturns) state.data.purchaseReturns = [];
+        let hasKhoRet = false;
         state.posCart.forEach(c => {
           const p = state.data.products.find(x => x.id === c.productId);
-          if (p) { if (state.posBranch === 'hq') p.stockHQ += c.qty; else p.stockCN += c.qty; }
+          if (!c.supplier || c.supplier === 'Kho công ty') {
+            hasKhoRet = true;
+            if (p) { if (state.posBranch === 'hq') p.stockHQ += c.qty; else p.stockCN += c.qty; }
+          } else {
+            const retCost = c.qty * (c.cost || (p ? p.cost : 0) || 0);
+            state.data.purchaseReturns.unshift({
+              id: 'thn' + Date.now() + Math.random(),
+              code: 'THN-' + String(state.data.purchaseReturns.length + 1).padStart(3, '0'),
+              date: todayStr, branch: state.posBranch, supplier: c.supplier,
+              items: [{ productId: c.productId, name: c.name, unit: c.unit, qty: c.qty, price: c.cost || (p ? p.cost : 0) || 0 }],
+              total: retCost, note: `Khách ${customer} trả thẳng NCC`
+            });
+          }
         });
         const code = 'TH-' + String(state.data.sales.length + 1).padStart(3, '0');
+        const FLEET_LIST = ['Xe Nâng', 'Xe Ba Bánh', 'Xe 08426', 'Xe 29690', 'Xe 08410', 'Máy Xúc CT'];
+        const truckCenter = FLEET_LIST.find(f => truck.includes(f)) || 'Kho Vật Liệu';
+        if (freight > 0 && truckCenter !== 'Kho Vật Liệu') {
+          state.data.cashbook.unshift({ id: 'cb' + Date.now() + 'rf', type: 'out', category: 'Kho Vật Liệu', branch: state.posBranch, date: todayStr, staff: 'Nội bộ', amount: freight, content: 'Cước xe (Trả hàng)', receiver: truckCenter, note: `Đơn ${code}` });
+        }
+        if (loading > 0) {
+          state.data.cashbook.unshift({ id: 'cb' + Date.now() + 'rl', type: 'out', category: hasKhoRet ? 'Kho Vật Liệu' : truckCenter, branch: state.posBranch, date: todayStr, staff: 'Nội bộ', amount: loading, content: 'Bốc xếp (Trả hàng)', receiver: loader || 'Bốc xếp', note: `Đơn ${code}` });
+        }
+        if (extDriver > 0) {
+          state.data.cashbook.unshift({ id: 'cb' + Date.now() + 'rd', type: 'out', category: truckCenter, branch: state.posBranch, date: todayStr, staff: 'Nội bộ', amount: extDriver, content: 'Thuê lái ngoài (Trả hàng)', receiver: extDriverName || 'Lái ngoài', note: `Đơn ${code}` });
+        }
         state.data.sales.unshift({
           id: 'ret' + Date.now(), code, isReturn: true, batch,
-          branch: state.posBranch, date: new Date().toISOString().slice(0, 10),
+          truck, freight, loading, loader, extDriver, extDriverName,
+          branch: state.posBranch, date: todayStr,
           customer, address: address || 'Khách trả lại hàng',
           items: state.posCart.map(c => ({ ...c, total: -(c.qty * c.price) })),
           total: -total, paid: 0
         });
         logAudit('Khách trả hàng', `${code} (${batch}) - ${customer}: ${fmtVND(total)}`);
+        pushAppNotif({ type: 'sale', title: 'Khách trả hàng ' + code, body: `${customer} • -${fmtVND(total)}`, customer, branch: state.posBranch });
         state.posCart = []; state.posForm = null; state.posOrderMode = 'sale';
-        saveData(); renderMain(); showToast(`Đã nhập lại kho & trừ nợ ${fmtVND(total)} cho ${customer} (${batch})!`);
+        saveData(); renderMain(); showToast(`Đã ghi nhận trả hàng & trừ nợ ${fmtVND(total)} cho ${customer} (${batch})!`);
         return;
       }
 
@@ -3694,7 +3750,7 @@
     // ==========================================
     function initContractDraft() {
       if (!state.contractDraftItems || state.contractDraftItems.length === 0) {
-        const p = state.data.products[0];
+        const p = (state.data.products || []).find(x => (x.retail || 0) > 0) || state.data.products[0];
         state.contractDraftItems = [{ productId: p.id, price: p.retail, qty: 100, deposit: 0 }];
       }
     }
@@ -4013,7 +4069,7 @@
         if (!p) return null;
         return { productId: p.id, name: p.name, unit: p.unit, qty: r.qty || 100, price: Number(r.price) || 0, deposit: (Number(r.deposit) || 0) + (Number(r.addDeposit) || 0), depositUsed: 0 };
       }).filter(Boolean);
-      if (validItems.length === 0) return showToast('Vui lòng nhập ít nhất 1 sản phẩm hợp lệ!');
+      if (validItems.length === 0) return showToast('Vui lòng nhập Đơn giá chốt > 0 (hoặc tiền cọc) cho ít nhất 1 sản phẩm!');
       if (!state.data.contracts) state.data.contracts = [];
       if (state.editingContractId) {
         const existing = state.data.contracts.find(x => x.id === state.editingContractId);
@@ -7244,6 +7300,104 @@
       renderMain();
       showToast(`Đã chấm ${val} công ngày ${day} cho tất cả!`);
     }
+    // ==========================================
+    // SUPABASE CLOUD SYNC & REALTIME
+    // ==========================================
+    const SUPABASE_URL = 'https://dkvoywmvtvfsuszkxfgc.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_I5QDx-L58pdpQIUrDUi-fw_WeumC50R';
+    const SYNC_KEYS = ['products','customers','customerGroups','suppliers','sales','purchases','purchaseReturns','contracts','cashbook','employees','empAttendance','users','notifications','auditLogs','ovCustFreightRate'];
+    let _sb = null, _syncTimer = null, _lastHashes = {}, _isApplyingRemote = false;
+
+    function _setCloudStatus(txt, color) {
+      const el = document.getElementById('user-role-label');
+      if (el) el.innerHTML = `<span style="color:${color||'rgba(255,255,255,0.95)'};font-weight:600;">${txt}</span>`;
+    }
+
+    function scheduleCloudSync() {
+      if (!_sb || _isApplyingRemote) return;
+      clearTimeout(_syncTimer);
+      _syncTimer = setTimeout(pushChangedKeysToCloud, 350);
+    }
+
+    async function pushChangedKeysToCloud(forceAll = false) {
+      if (!_sb || !state.data) return;
+      const rows = [];
+      const now = new Date().toISOString();
+      for (const k of SYNC_KEYS) {
+        if (state.data[k] === undefined) continue;
+        const raw = JSON.stringify(state.data[k]);
+        if (forceAll || _lastHashes[k] !== raw) {
+          _lastHashes[k] = raw;
+          rows.push({ key: k, data: state.data[k], updated_at: now });
+        }
+      }
+      if (rows.length === 0) return;
+      _setCloudStatus('☁ Đang đồng bộ...', '#fef08a');
+      const { error } = await _sb.from('app_store').upsert(rows, { onConflict: 'key' });
+      if (error) {
+        console.warn('Supabase sync error:', error);
+        _setCloudStatus('☁ Lỗi đồng bộ (lưu cục bộ)', '#fecaca');
+      } else {
+        _setCloudStatus('☁ Đã đồng bộ đám mây', '#bbf7d0');
+      }
+    }
+
+    async function initCloudSync() {
+      if (!window.supabase || !window.supabase.createClient) return;
+      try {
+        _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        _setCloudStatus('☁ Đang tải dữ liệu...', '#fef08a');
+        const { data, error } = await _sb.from('app_store').select('key, data');
+        if (error) {
+          console.warn('Supabase load error:', error);
+          _setCloudStatus('☁ Chế độ ngoại tuyến', '#fecaca');
+          return;
+        }
+        if (data && data.length > 0) {
+          _isApplyingRemote = true;
+          data.forEach(row => {
+            if (SYNC_KEYS.includes(row.key)) {
+              state.data[row.key] = row.data;
+              _lastHashes[row.key] = JSON.stringify(row.data);
+            }
+          });
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+          _isApplyingRemote = false;
+          if (state.currentUser) {
+            if (typeof renderNavs === 'function') renderNavs();
+            if (typeof renderMain === 'function') renderMain();
+            if (typeof updateNotifBadge === 'function') updateNotifBadge();
+          }
+          _setCloudStatus('☁ Đã đồng bộ đám mây', '#bbf7d0');
+        } else {
+          await pushChangedKeysToCloud(true);
+        }
+
+        // Lắng nghe cập nhật thời gian thực từ các máy khác
+        _sb.channel('app_store_changes')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'app_store' }, payload => {
+            const row = payload.new;
+            if (!row || !SYNC_KEYS.includes(row.key)) return;
+            const raw = JSON.stringify(row.data);
+            if (_lastHashes[row.key] === raw) return;
+            _isApplyingRemote = true;
+            _lastHashes[row.key] = raw;
+            state.data[row.key] = row.data;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+            _isApplyingRemote = false;
+            if (typeof updateNotifBadge === 'function') updateNotifBadge();
+            const active = document.activeElement;
+            const isTyping = active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName);
+            if (state.currentUser && !isTyping && typeof renderMain === 'function') {
+              renderMain();
+            }
+          })
+          .subscribe();
+      } catch (e) {
+        console.warn('Cloud sync init failed:', e);
+      }
+    }
+    setTimeout(initCloudSync, 300);
 </script>
 </body>
 </html>
