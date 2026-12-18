@@ -311,7 +311,20 @@
       .mfilter:not(.open) .mf-x { display: none !important; }
       .mfilter.open select.mf-x { width: 100% !important; }
       .main-content [style*="inline-flex"] { flex-wrap: wrap; max-width: 100%; }
+      .mob-only { display: block !important; }
+      .cb-form-card.mob-collapsed { display: none !important; }
+      .cb-quick-stats { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px; margin-bottom: 10px; }
+      .cb-quick-stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 6px; text-align: center; min-width: 0; }
+      .cb-quick-stat .lbl { font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase; }
+      .cb-quick-stat .val { font-size: 13px; font-weight: 800; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .cb-quick-btns { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px; }
+      .cb-quick-btns .btn { width: 100%; justify-content: center; font-size: 13px; height: 42px; padding: 0 6px; }
+      .cb-chips { display: flex !important; flex-wrap: nowrap !important; overflow-x: auto; gap: 6px; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+      .cb-chip { flex: 0 0 auto; background: #fff; border: 1px solid #cbd5e1; color: #0f172a; border-radius: 99px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+      .cb-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+      .mob-pos-bar { position: fixed; left: 10px; right: 10px; bottom: 70px; z-index: 35; background: #0f172a; color: #fff; border-radius: 12px; padding: 10px 12px; display: flex !important; justify-content: space-between; align-items: center; gap: 10px; box-shadow: 0 8px 20px rgba(15,23,42,.35); }
     }
+    .mob-only { display: none; }
     @media print {
       @page { size: A4 portrait; margin: 12mm; }
       html, body { background: #ffffff !important; }
@@ -1008,7 +1021,6 @@
           <div class="card" style="padding:12px 16px;">
             <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
               <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-                <input id="ov-search-input" class="input" style="width:210px;" value="${state.ovSearch || ''}" oninput="state.ovSearch=this.value;renderKeepFocus('ov-search-input')" placeholder="Tìm khách hàng, xe, mã đơn..." />
                 <span style="font-size:11px;color:var(--muted);font-weight:600;">Từ:</span><input type="date" class="input" style="width:auto;" value="${ovFrom}" onchange="state.ovFrom=this.value;renderMain()" />
                 <span style="font-size:11px;color:var(--muted);font-weight:600;">Đến:</span><input type="date" class="input" style="width:auto;" value="${ovTo}" onchange="state.ovTo=this.value;renderMain()" />
               </div>
@@ -1284,6 +1296,9 @@
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button class="btn btn-primary btn-sm" onclick="openConsolidatedStatementModal()">${ico14('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>')}Bảng tổng hợp hoá đơn</button>
               </div>
+            </div>
+            <div class="cb-chips mob-only" style="margin-top:8px;">
+              ${[['all','Tất cả'],['debt','Còn nợ'],['paid','Đã thu đủ'],['return','Trả hàng']].map(([k,lbl]) => `<button type="button" class="cb-chip ${(state.invStatus||'all')===k?'active':''}" onclick="state.invStatus='${k}';renderMain()">${lbl}</button>`).join('')}
             </div>
           </div>
 
@@ -2140,7 +2155,7 @@
               </div>
             </div>
             </div>
-            <div class="card" style="padding:0; overflow:hidden;">
+            <div id="pos-cart-section" class="card" style="padding:0; overflow:hidden;">
                 <div style="border:1px solid var(--border); border-radius:8px; background:#f8fafc; overflow:hidden;">
                   <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:#f1f5f9; border-bottom:1px solid #e2e8f0; gap:6px; flex-wrap:wrap;">
                     <span style="font-size:12px; font-weight:700; color:#0f172a;">Danh sách hàng (${state.posCart.length} mã) • <span id="pos-cart-head-total" style="color:var(--accent)">${fmtVND(subtotal)}</span></span>
@@ -2207,6 +2222,7 @@
                 </div>
             </div>
           </div>
+          ${state.posCart.length > 0 ? `<div class="mob-pos-bar mob-only"><div><span style="font-size:12px;color:#cbd5e1;">${state.posCart.length} mã • </span><strong id="mob-pos-total" style="font-size:15px;">${fmtVND(subtotal)}</strong></div><button type="button" class="btn btn-primary btn-sm" onclick="const el=document.getElementById('pos-cart-section');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});">Xem giỏ & Xuất ›</button></div>` : ''}
           `}
         </div>
       `;
@@ -2391,7 +2407,7 @@
       const rEl = document.getElementById(`pos-row-total-${idx}`);
       if (rEl) rEl.textContent = fmtVND(q * state.posCart[idx].price);
       const sub = state.posCart.reduce((s, c) => s + c.qty * c.price, 0);
-      ['pos-grand-total-disp', 'pos-cart-head-total', 'pos-cart-foot-total'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = fmtVND(sub); });
+      ['pos-grand-total-disp', 'pos-cart-head-total', 'pos-cart-foot-total', 'mob-pos-total'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = fmtVND(sub); });
     }
 
     function onPosCartPrice(idx, el) {
@@ -2400,7 +2416,7 @@
       const rEl = document.getElementById(`pos-row-total-${idx}`);
       if (rEl) rEl.textContent = fmtVND(state.posCart[idx].qty * price);
       const sub = state.posCart.reduce((s, c) => s + c.qty * c.price, 0);
-      ['pos-grand-total-disp', 'pos-cart-head-total', 'pos-cart-foot-total'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = fmtVND(sub); });
+      ['pos-grand-total-disp', 'pos-cart-head-total', 'pos-cart-foot-total', 'mob-pos-total'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = fmtVND(sub); });
     }
 
     function savePosFormState() {
@@ -2942,14 +2958,14 @@
               </div>
             </div>
             <div class="card">
-              <div class="card-header"><span class="card-title">Quỹ Thực Cầm Theo Nhân Viên & Toàn Công Ty</span></div>
+              <div class="card-header"><span class="card-title">Quỹ Thực Cầm Theo Nhân Viên & Toàn Công Ty (Bấm vào dòng để xem Sao kê)</span></div>
               <div class="table-scroll">
                 <table>
                   <thead><tr><th>Nhân viên giữ quỹ</th><th class="text-right">Tổng Thu (+)</th><th class="text-right">Tổng Chi (-)</th><th class="text-right">Quỹ Thực Cầm</th></tr></thead>
                   <tbody>
                     ${staffStats.map(st => `
-                      <tr>
-                        <td><strong>${st.name}</strong></td>
+                      <tr style="cursor:pointer;" onclick="openStaffCashStatement('${st.name.replace(/'/g,"\\'")}', '${repFrom}', '${repTo}')">
+                        <td><strong style="color:var(--blue);text-decoration:underline;">${st.name}</strong></td>
                         <td class="text-right" style="color:var(--emerald);font-weight:600;">+${fmtVND(st.inAmt)}</td>
                         <td class="text-right" style="color:var(--rose);font-weight:600;">-${fmtVND(st.outAmt)}</td>
                         <td class="text-right" style="font-weight:800;color:${st.diff>=0?'var(--blue)':'var(--rose)'};">${fmtVND(st.diff)}</td>
@@ -2994,26 +3010,44 @@
             <button class="btn btn-sm btn-primary" style="border:none;" onclick="state.cbSubTab='main';renderMain()">Lập phiếu & Lịch sử</button>
             <button class="btn btn-sm btn-outline" style="border:none;" onclick="state.cbSubTab='report';renderMain()">Báo cáo Sổ quỹ</button>
           </div>
-          <div class="card">
+          <div class="card mob-only" style="padding:12px;">
+            <div class="cb-quick-stats">
+              <div class="cb-quick-stat"><div class="lbl">Tổng Thu</div><div class="val" style="color:var(--emerald);">+${fmtVND(totalIn)}</div></div>
+              <div class="cb-quick-stat"><div class="lbl">Tổng Chi</div><div class="val" style="color:var(--rose);">-${fmtVND(totalOut)}</div></div>
+              <div class="cb-quick-stat"><div class="lbl">Tồn Quỹ</div><div class="val" style="color:var(--blue);">${fmtVND(totalIn - totalOut)}</div></div>
+            </div>
+            <div class="cb-quick-btns">
+              <button type="button" class="btn ${state.cbMobFormOpen && state.cbMobActiveBtn==='in' ? 'btn-primary' : 'btn-outline'}" style="${state.cbMobFormOpen && state.cbMobActiveBtn==='in' ? '' : 'background:#fff;color:#0f172a;'}" onclick="openMobCashForm('cust','in','in')">+ Thu</button>
+              <button type="button" class="btn ${state.cbMobFormOpen && state.cbMobActiveBtn==='out' ? 'btn-primary' : 'btn-outline'}" style="${state.cbMobFormOpen && state.cbMobActiveBtn==='out' ? '' : 'background:#fff;color:#0f172a;'}" onclick="openMobCashForm('sup','out','out')">− Chi</button>
+              <button type="button" class="btn ${state.cbMobFormOpen && state.cbMobActiveBtn==='int' ? 'btn-primary' : 'btn-outline'}" style="${state.cbMobFormOpen && state.cbMobActiveBtn==='int' ? '' : 'background:#fff;color:#0f172a;'}" onclick="openMobCashForm('internal','out','int')">Nội bộ</button>
+            </div>
+          </div>
+          <div class="card cb-form-card ${state.cbMobFormOpen ? '' : 'mob-collapsed'}">
             <div class="card-header" style="flex-wrap:wrap; gap:8px;">
-              <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                <span class="card-title">${ico14('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>')}Lập Phiếu Thu / Chi Sổ Quỹ</span>
-                <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  ${isAdmin ? `
-                    <select class="select" style="width:auto;height:30px;padding:0 10px;font-size:12px;font-weight:600;background:${cbStaff!=='Nội bộ'?'var(--accent)':'#ffffff'};color:${cbStaff!=='Nội bộ'?'#ffffff':'#0f172a'};border-color:${cbStaff!=='Nội bộ'?'var(--accent)':'#cbd5e1'};" onchange="state.cbStaff=this.value;renderMain()">
-                      ${Array.from(new Set(['Tuấn KA', 'Phí KA', ...(state.data.users || []).map(u => u.name)])).map(st => `<option value="${st}" style="background:#fff;color:#0f172a;" ${cbStaff===st?'selected':''}>Quỹ: ${st}</option>`).join('')}
-                    </select>
-                  ` : `
-                    <button type="button" class="btn btn-sm ${cbStaff!=='Nội bộ'?'btn-primary':'btn-outline'}" style="${cbStaff!=='Nội bộ'?'':'color:#0f172a;'}" onclick="state.cbStaff='${defaultStaff.replace(/'/g,"\\'")}';renderMain()">Quỹ: ${defaultStaff}</button>
-                  `}
-                  <button type="button" class="btn btn-sm ${cbStaff==='Nội bộ'?'btn-primary':'btn-outline'}" style="${cbStaff==='Nội bộ'?'':'color:#0f172a;'}" onclick="state.cbStaff='Nội bộ';renderMain()">Nội bộ (Không qua quỹ)</button>
+              <div style="display:flex; align-items:center; justify-content:space-between; width:100%; gap:8px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                  <span class="card-title">${ico14('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>')}Lập Phiếu Thu / Chi Sổ Quỹ</span>
+                  <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    ${isAdmin ? `
+                      <select class="select" style="width:auto;height:30px;padding:0 10px;font-size:12px;font-weight:600;background:${cbStaff!=='Nội bộ'?'var(--accent)':'#ffffff'};color:${cbStaff!=='Nội bộ'?'#ffffff':'#0f172a'};border-color:${cbStaff!=='Nội bộ'?'var(--accent)':'#cbd5e1'};" onchange="state.cbStaff=this.value;renderMain()">
+                        ${Array.from(new Set(['Tuấn KA', 'Phí KA', ...(state.data.users || []).map(u => u.name)])).map(st => `<option value="${st}" style="background:#fff;color:#0f172a;" ${cbStaff===st?'selected':''}>Quỹ: ${st}</option>`).join('')}
+                      </select>
+                    ` : `
+                      <button type="button" class="btn btn-sm ${cbStaff!=='Nội bộ'?'btn-primary':'btn-outline'}" style="${cbStaff!=='Nội bộ'?'':'color:#0f172a;'}" onclick="state.cbStaff='${defaultStaff.replace(/'/g,"\\'")}';renderMain()">Quỹ: ${defaultStaff}</button>
+                    `}
+                    <button type="button" class="btn btn-sm ${cbStaff==='Nội bộ'?'btn-primary':'btn-outline'}" style="${cbStaff==='Nội bộ'?'':'color:#0f172a;'}" onclick="state.cbStaff='Nội bộ';renderMain()">Nội bộ (Không qua quỹ)</button>
+                  </div>
                 </div>
+                <button type="button" class="btn btn-outline btn-sm mob-only" onclick="state.cbMobFormOpen=false;renderMain()">Thu gọn</button>
               </div>
               <div style="display:inline-flex; flex-wrap:wrap; max-width:100%; background:#e2e8f0; padding:3px; border-radius:8px; gap:3px;">
                 <button type="button" class="btn btn-sm ${cbTab==='cust'?'btn-primary':'btn-outline'}" style="border:none;padding:5px 12px;font-size:12px;" onclick="state.cbFormTab='cust';renderMain()">Khách hàng</button>
                 <button type="button" class="btn btn-sm ${cbTab==='sup'?'btn-primary':'btn-outline'}" style="border:none;padding:5px 12px;font-size:12px;" onclick="state.cbFormTab='sup';renderMain()">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp</button>
                 <button type="button" class="btn btn-sm ${cbTab==='internal'?'btn-primary':'btn-outline'}" style="border:none;padding:5px 12px;font-size:12px;" onclick="state.cbFormTab='internal';renderMain()">Xe công ty & Nội bộ</button>
               </div>
+            </div>
+            <div class="cb-chips mob-only" style="margin-bottom:10px;">
+              ${['Thu công nợ KH', 'Thanh toán NCC', 'Đổ dầu', 'Cước xe', 'Bốc xếp', 'Ứng lương'].map(txt => `<button type="button" class="cb-chip" onclick="const el=document.getElementById('cb-content');if(el){el.value='${txt}';el.focus();}">${txt}</button>`).join('')}
             </div>
             <div class="form-grid">
               ${cbTab === 'cust' ? `
@@ -7032,6 +7066,58 @@
             <div style="font-size:12.5px;color:#334155;margin-top:3px;">${n.body}</div>
           </div>`;
         }).join('')}
+      `;
+      modal.style.zIndex = '90';
+      modal.classList.add('open');
+    }
+    function openMobCashForm(tab, type, btnKey) {
+      state.cbFormTab = tab;
+      state.cbMobFormOpen = true;
+      state.cbMobActiveBtn = btnKey || '';
+      renderMain();
+      const tEl = document.getElementById('cb-type');
+      if (tEl && type) tEl.value = type;
+      const aEl = document.getElementById('cb-amount');
+      if (aEl) aEl.focus();
+    }
+
+    function openStaffCashStatement(staffName, fromDate, toDate) {
+      const txs = (state.data.cashbook || []).filter(c =>
+        (state.branch === 'all' || c.branch === state.branch) &&
+        c.staff === staffName &&
+        (!fromDate || (c.date || '') >= fromDate) &&
+        (!toDate || (c.date || '') <= toDate)
+      );
+      const sumIn = txs.filter(c => c.type === 'in').reduce((s, c) => s + (c.amount || 0), 0);
+      const sumOut = txs.filter(c => c.type === 'out').reduce((s, c) => s + (c.amount || 0), 0);
+      const diff = sumIn - sumOut;
+      const modal = document.getElementById('invoice-modal');
+      const area = document.getElementById('print-area');
+      if (!modal || !area) return;
+      area.innerHTML = `
+        <h3 style="margin:0 0 6px;font-size:17px;color:var(--accent);padding-right:64px;">Sao kê Quỹ: ${staffName}</h3>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Thời gian: <strong>${fromDate ? fmtDateVN(fromDate) : 'Đầu kỳ'}</strong> → <strong>${toDate ? fmtDateVN(toDate) : 'Hiện tại'}</strong> (${txs.length} giao dịch)</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;text-align:center;">
+          <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#166534;">Tổng Thu</div><div style="font-weight:800;color:var(--emerald);">+${fmtVND(sumIn)}</div></div>
+          <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#991b1b;">Tổng Chi</div><div style="font-weight:800;color:var(--rose);">-${fmtVND(sumOut)}</div></div>
+          <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:8px;"><div style="font-size:11px;color:#1e40af;">Thực Cầm</div><div style="font-weight:800;color:${diff>=0?'var(--blue)':'var(--rose)'};">${fmtVND(diff)}</div></div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table style="width:100%;border-collapse:collapse;font-size:12px;" border="1">
+            <thead><tr><th>Ngày</th><th>Loại</th><th>Hạng mục</th><th>Nội dung / Đối tượng</th><th class="text-right">Số tiền</th></tr></thead>
+            <tbody>
+              ${txs.length === 0 ? '<tr><td colspan="5" class="text-center" style="padding:16px;color:var(--muted);">Không có giao dịch nào trong kỳ này.</td></tr>' : txs.map(c => `
+                <tr>
+                  <td style="white-space:nowrap;">${fmtDateVN(c.date)}</td>
+                  <td><span class="badge ${c.type==='in'?'badge-hq':'badge-cn'}" style="${c.type==='in'?'background:#dcfce7;color:#166534;':'background:#fee2e2;color:#991b1b;'}">${c.type==='in'?'Thu':'Chi'}</span></td>
+                  <td>${c.category || 'Công ty'}</td>
+                  <td><strong>${c.content || ''}</strong>${c.customer ? ` • KH: ${c.customer}` : ''}${c.supplier ? ` • NCC: ${c.supplier}` : ''}${c.receiver ? ` • Nhận: ${c.receiver}` : ''}${c.note ? `<div style="font-size:11px;color:var(--muted);">${c.note}</div>` : ''}</td>
+                  <td class="text-right" style="font-weight:700;color:${c.type==='in'?'var(--emerald)':'var(--rose)'};white-space:nowrap;">${c.type==='in'?'+':'-'}${fmtVND(c.amount)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
       `;
       modal.style.zIndex = '90';
       modal.classList.add('open');
