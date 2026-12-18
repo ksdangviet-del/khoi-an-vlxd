@@ -629,9 +629,24 @@
         state.data = JSON.parse(JSON.stringify(INITIAL_DATA));
       }
     }
+    let _localSaveTimer = null;
     function saveData() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+      clearTimeout(_localSaveTimer);
+      _localSaveTimer = setTimeout(() => {
+        try {
+          const totalItems = (state.data.sales || []).length + (state.data.purchases || []).length + (state.data.cashbook || []).length;
+          if (totalItems < 2500) localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+        } catch (e) {}
+      }, 600);
       if (typeof scheduleCloudSync === 'function') scheduleCloudSync();
+    }
+    function getTblLimit(k) {
+      if (!state._tblLim) state._tblLim = {};
+      return state._tblLim[k] || 60;
+    }
+    function renderMoreRow(k, shown, total, cols) {
+      if (shown >= total) return '';
+      return `<tr class="no-print" style="background:#f8fafc;"><td colspan="${cols}" class="text-center" style="padding:10px;"><span style="font-size:12px;color:var(--muted);margin-right:8px;">Đang hiện ${shown} / ${total} dòng</span><button type="button" class="btn btn-outline btn-sm" onclick="state._tblLim['${k}']=${shown + 100};renderMain()">Xem thêm (+100)</button> <button type="button" class="btn btn-outline btn-sm" onclick="state._tblLim['${k}']=${total};renderMain()">Hiện tất cả</button></td></tr>`;
     }
     function fmtVND(n) { return new Intl.NumberFormat('vi-VN').format(Math.round(n)) + ' ₫'; }
     function fmtDateVN(d) {
@@ -857,15 +872,19 @@
       else if (state.tab === 'portal') renderCustomerPortal(el);
     }
 
+    let _rkfTimer = null;
     function renderKeepFocus(id) {
-      const el = document.getElementById(id);
-      const pos = el ? el.selectionStart : null;
-      renderMain();
-      const newEl = document.getElementById(id);
-      if (newEl) {
-        newEl.focus();
-        if (pos !== null) { try { newEl.setSelectionRange(pos, pos); } catch (e) {} }
-      }
+      clearTimeout(_rkfTimer);
+      _rkfTimer = setTimeout(() => {
+        const el = document.getElementById(id);
+        const pos = el ? el.selectionStart : null;
+        renderMain();
+        const newEl = document.getElementById(id);
+        if (newEl) {
+          newEl.focus();
+          if (pos !== null) { try { newEl.setSelectionRange(pos, pos); } catch (e) {} }
+        }
+      }, 150);
     }
 
     // 1. TỔNG QUAN
@@ -1319,28 +1338,33 @@
               <table>
                 <thead><tr><th>Mã đơn</th><th>Ngày</th><th>Khách hàng / Công trình</th><th>Đợt</th><th>Chi tiết hàng</th><th class="text-right">Tổng tiền</th><th class="text-right">Đã trả</th><th class="text-right">Còn nợ</th><th class="text-center">Trạng thái</th><th class="text-center">Thao tác</th></tr></thead>
                 <tbody>
-                  ${list.length === 0 ? '<tr><td colspan="10" class="text-center" style="padding:24px;color:var(--muted);">Không có hoá đơn nào khớp bộ lọc</td></tr>' : list.map(s => {
-                    const debt = (s.total || 0) - (s.paid || 0);
-                    const itemsText = (s.items || []).map(i => `${i.name} (${i.qty} ${i.unit || ''})`).join(', ');
-                    const stBadge = s.isReturn
-                      ? '<span class="badge" style="background:#fef2f2;color:#dc2626;">Trả hàng</span>'
-                      : (debt > 0 ? '<span class="badge" style="background:#fffbeb;color:#d97706;">Còn nợ</span>' : '<span class="badge" style="background:#ecfdf5;color:#059669;">Đã thu đủ</span>');
-                    return `
-                    <tr>
-                      <td style="font-family:monospace;font-weight:700;">${s.code || s.id}</td>
-                      <td>${s.date || ''}</td>
-                      <td><strong>${s.customer || 'Khách lẻ'}</strong>${s.project ? `<div style="font-size:11px;color:var(--muted);">${s.project}</div>` : ''}</td>
-                      <td>${s.batch || 'Đợt 1'}</td>
-                      <td style="max-width:260px;white-space:normal;font-size:12px;">${itemsText}</td>
-                      <td class="text-right" style="color:var(--blue);font-weight:700;">${fmtVND(s.total || 0)}</td>
-                      <td class="text-right" style="color:var(--emerald);font-weight:600;">${fmtVND(s.paid || 0)}</td>
-                      <td class="text-right" style="color:${debt>0?'var(--rose)':'var(--muted)'};font-weight:700;">${fmtVND(Math.max(0, debt))}</td>
-                      <td class="text-center">${stBadge}</td>
-                      <td class="text-center">
-                        <button class="btn btn-outline btn-sm" onclick="switchTab('pos');editSaleOrder('${s.id}')">Sửa</button>
-                      </td>
-                    </tr>`;
-                  }).join('')}
+                  ${(() => {
+                    if (list.length === 0) return '<tr><td colspan="10" class="text-center" style="padding:24px;color:var(--muted);">Không có hoá đơn nào khớp bộ lọc</td></tr>';
+                    const lim = getTblLimit('inv');
+                    const sliced = list.slice(0, lim);
+                    return sliced.map(s => {
+                      const debt = (s.total || 0) - (s.paid || 0);
+                      const itemsText = (s.items || []).map(i => `${i.name} (${i.qty} ${i.unit || ''})`).join(', ');
+                      const stBadge = s.isReturn
+                        ? '<span class="badge" style="background:#fef2f2;color:#dc2626;">Trả hàng</span>'
+                        : (debt > 0 ? '<span class="badge" style="background:#fffbeb;color:#d97706;">Còn nợ</span>' : '<span class="badge" style="background:#ecfdf5;color:#059669;">Đã thu đủ</span>');
+                      return `
+                      <tr>
+                        <td style="font-family:monospace;font-weight:700;">${s.code || s.id}</td>
+                        <td>${s.date || ''}</td>
+                        <td><strong>${s.customer || 'Khách lẻ'}</strong>${s.project ? `<div style="font-size:11px;color:var(--muted);">${s.project}</div>` : ''}</td>
+                        <td>${s.batch || 'Đợt 1'}</td>
+                        <td style="max-width:260px;white-space:normal;font-size:12px;">${itemsText}</td>
+                        <td class="text-right" style="color:var(--blue);font-weight:700;">${fmtVND(s.total || 0)}</td>
+                        <td class="text-right" style="color:var(--emerald);font-weight:600;">${fmtVND(s.paid || 0)}</td>
+                        <td class="text-right" style="color:${debt>0?'var(--rose)':'var(--muted)'};font-weight:700;">${fmtVND(Math.max(0, debt))}</td>
+                        <td class="text-center">${stBadge}</td>
+                        <td class="text-center">
+                          <button class="btn btn-outline btn-sm" onclick="switchTab('pos');editSaleOrder('${s.id}')">Sửa</button>
+                        </td>
+                      </tr>`;
+                    }).join('') + renderMoreRow('inv', sliced.length, list.length, 10);
+                  })()}
                 </tbody>
               </table>
             </div>
@@ -2023,7 +2047,9 @@
                       const hasExtTruck = (s) => (s.extDriver || 0) > 0 || !!(s.extDriverName || '').trim();
                       const displaySales = filteredSales.filter(s => (!state.saleCustFilter || s.customer === state.saleCustFilter) && (!state.saleBatchFilter || (s.batch || 'Đợt 1') === state.saleBatchFilter) && (!state.saleMissingPriceOnly || (!s.isReturn && ((s.items||[]).some(it => (it.price||0) <= 0) || (!isOnlyCaMayOrder(s) && !hasExtTruck(s) && !(s.truck||'').trim())))));
                       if (displaySales.length === 0) return `<tr><td colspan="8" class="text-center" style="padding:28px;color:var(--muted)">Chưa có đơn hàng nào.</td></tr>`;
-                      return displaySales.map((s, idx) => {
+                      const posLim = getTblLimit('posHist');
+                      const slicedSales = displaySales.slice(0, posLim);
+                      return slicedSales.map((s, idx) => {
                       const diff = s.total - s.paid;
                       const hasZeroPrice = (s.items||[]).some(it => (it.price||0) <= 0);
                       const missingTruck = !s.isReturn && !isOnlyCaMayOrder(s) && !hasExtTruck(s) && !(s.truck||'').trim();
@@ -2040,7 +2066,7 @@
                           <button class="btn btn-outline btn-sm" style="color:var(--rose)" onclick="cancelSaleOrder('${s.id}')">Xóa</button>
                         </td>
                       </tr>`;
-                    }).join(''); })()}
+                    }).join('') + renderMoreRow('posHist', slicedSales.length, displaySales.length, 8); })()}
                   </tbody>
                 </table>
               </div>
@@ -3302,7 +3328,9 @@
                       (!sq || removeAccents(`${c.staff||''} ${c.category||''} ${c.content||''} ${c.customer||''} ${c.supplier||''} ${c.receiver||''} ${c.note||''}`).includes(sq))
                     );
                     if (filtered.length === 0) return '<tr><td colspan="10" class="text-center" style="padding:20px;color:var(--muted)">Chưa có giao dịch nào phù hợp.</td></tr>';
-                    return filtered.map(c => `
+                    const cbLim = getTblLimit('cb');
+                    const slicedCb = filtered.slice(0, cbLim);
+                    return slicedCb.map(c => `
                     <tr>
                       <td style="white-space:nowrap;">${fmtDateVN(c.date)}</td>
                       <td><span class="badge" style="background:${c.type==='in'?'#dcfce7;color:#15803d':'#fee2e2;color:#b91c1c'};">${c.type==='in'?'Thu':'Chi'}</span></td>
@@ -3318,7 +3346,7 @@
                         <button class="btn btn-outline btn-sm" style="color:var(--rose)" onclick="deleteCashbookTx('${c.id}')">Xóa</button>
                       </td>
                     </tr>
-                  `).join('');
+                  `).join('') + renderMoreRow('cb', slicedCb.length, filtered.length, 10);
                   })()}
                 </tbody>
               </table>
@@ -3692,14 +3720,18 @@
               <table>
                 <thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>Hành động</th><th>Chi tiết</th></tr></thead>
                 <tbody>
-                  ${logs.map(l => `
+                  ${(() => {
+                    const aLim = getTblLimit('audit');
+                    const slicedL = logs.slice(0, aLim);
+                    return slicedL.map(l => `
                     <tr>
                       <td style="white-space:nowrap; font-size:12px; color:var(--muted);">${l.time}</td>
                       <td><strong>${l.user}</strong></td>
                       <td><span class="badge badge-hq">${l.action}</span></td>
                       <td>${l.detail}</td>
                     </tr>
-                  `).join('')}
+                  `).join('') + renderMoreRow('audit', slicedL.length, logs.length, 4);
+                  })()}
                 </tbody>
               </table>
             </div>
@@ -4559,19 +4591,29 @@
       const khFrom = state.khFrom || '';
       const khTo = state.khTo || '';
 
+      const salesByCust = {};
+      (state.data.sales || []).forEach(s => {
+        if ((state.branch !== 'all' && s.branch !== state.branch) || (khFrom && (s.date || '') < khFrom) || (khTo && (s.date || '') > khTo)) return;
+        const key = (s.customer || '').toLowerCase();
+        if (!salesByCust[key]) salesByCust[key] = { rev: 0, paid: 0 };
+        salesByCust[key].rev += (s.total || 0);
+        salesByCust[key].paid += (s.paid || 0);
+      });
+      const ctsByCust = {};
+      (state.data.contracts || []).forEach(c => {
+        if (c.type !== 'contract') return;
+        const key = (c.customer || '').trim().toLowerCase();
+        if (!ctsByCust[key]) ctsByCust[key] = { tot: 0, used: 0 };
+        ctsByCust[key].tot += (c.items || []).reduce((si, it) => si + (it.deposit || 0), 0) + (c.commonDeposit || 0);
+        ctsByCust[key].used += (c.items || []).reduce((si, it) => si + (it.depositUsed || 0), 0) + (c.commonDepositUsed || 0);
+      });
+
       const filtered = list.map(k => {
-        const custSales = (state.data.sales || []).filter(s =>
-          s.customer.toLowerCase() === k.name.toLowerCase() &&
-          (state.branch === 'all' || s.branch === state.branch) &&
-          (!khFrom || (s.date || '') >= khFrom) &&
-          (!khTo || (s.date || '') <= khTo)
-        );
-        const rev = custSales.reduce((sum, s) => sum + s.total, 0);
-        const paid = custSales.reduce((sum, s) => sum + s.paid, 0);
-        const custCts = (state.data.contracts || []).filter(c => c.type === 'contract' && (c.customer || '').trim().toLowerCase() === k.name.trim().toLowerCase());
-        const ctDepTotal = custCts.reduce((s, ct) => s + (ct.items || []).reduce((si, it) => si + (it.deposit || 0), 0) + (ct.commonDeposit || 0), 0);
-        const ctDepUsed = custCts.reduce((s, ct) => s + (ct.items || []).reduce((si, it) => si + (it.depositUsed || 0), 0) + (ct.commonDepositUsed || 0), 0);
-        const ctDepRem = Math.max(0, ctDepTotal - ctDepUsed);
+        const key = (k.name || '').trim().toLowerCase();
+        const sd = salesByCust[key] || { rev: 0, paid: 0 };
+        const cd = ctsByCust[key] || { tot: 0, used: 0 };
+        const rev = sd.rev, paid = sd.paid, ctDepTotal = cd.tot;
+        const ctDepRem = Math.max(0, cd.tot - cd.used);
         const actualDebt = rev - (paid + ctDepRem);
         const debt = Math.max(0, actualDebt);
         return { ...k, status: k.status || 'Đang thi công', rev, paid, ctDepTotal, ctDepRem, actualDebt, debt };
@@ -4660,8 +4702,11 @@
                   </tr>
                 </thead>
                 <tbody>
-                  ${filtered.length === 0 ? `<tr><td colspan="13" class="text-center" style="padding:28px;color:var(--muted)">Không có khách hàng nào.</td></tr>`
-                  : filtered.map(k => `
+                  ${(() => {
+                    if (filtered.length === 0) return `<tr><td colspan="13" class="text-center" style="padding:28px;color:var(--muted)">Không có khách hàng nào.</td></tr>`;
+                    const cLim = getTblLimit('cust');
+                    const slicedCust = filtered.slice(0, cLim);
+                    return slicedCust.map(k => `
                     <tr>
                       ${cols.code ? `<td style="font-family:monospace;font-weight:600">${k.code}</td>` : ''}
                       <td><strong>${k.name}</strong>${k.subName ? `<div style="font-size:11px;color:var(--muted)">${k.subName}</div>` : ''}</td>
@@ -4681,7 +4726,8 @@
                       ${cols.debt !== false ? `<td class="text-right" style="font-weight:700;color:${k.actualDebt<0?'var(--emerald)':(k.actualDebt>0?'var(--rose)':'var(--emerald)')}">${k.actualDebt<0?'Khách dư: ':''}${fmtVND(Math.abs(k.actualDebt))}</td>` : ''}
                       <td class="text-right"><button class="btn btn-outline btn-sm" onclick="openEditCustomerModal('${k.id}')">Sửa</button></td>
                     </tr>
-                  `).join('')}
+                  `).join('') + renderMoreRow('cust', slicedCust.length, filtered.length, 13);
+                  })()}
                 </tbody>
               </table>
             </div>
@@ -5159,19 +5205,30 @@
       if (!state.impDraft) state.impDraft = [];
 
       const q = removeAccents((state.mhSearch || '').trim());
-      const suppliers = state.data.suppliers.map(sup => {
-        const impList = state.data.purchases.filter(p => p.supplier === sup.name && (state.branch === 'all' || p.branch === state.branch));
-        const impTotal = impList.reduce((s, p) => s + p.total, 0);
-        const impPaid = impList.reduce((s, p) => s + p.paid, 0);
-        let directTotal = 0;
-        (state.data.sales || []).filter(s => state.branch === 'all' || s.branch === state.branch).forEach(s => {
-          (s.items || []).forEach(it => { if (it.supplier === sup.name) directTotal += (it.cost || 0) * it.qty; });
+      const impBySup = {}, directBySup = {}, retBySup = {};
+      (state.data.purchases || []).forEach(p => {
+        if (state.branch !== 'all' && p.branch !== state.branch) return;
+        if (!impBySup[p.supplier]) impBySup[p.supplier] = { tot: 0, paid: 0 };
+        impBySup[p.supplier].tot += (p.total || 0);
+        impBySup[p.supplier].paid += (p.paid || 0);
+      });
+      (state.data.sales || []).forEach(s => {
+        if (state.branch !== 'all' && s.branch !== state.branch) return;
+        (s.items || []).forEach(it => {
+          if (it.supplier && it.supplier !== 'Kho công ty') {
+            directBySup[it.supplier] = (directBySup[it.supplier] || 0) + (it.cost || 0) * (it.qty || 0);
+          }
         });
-        const retList = state.data.purchaseReturns.filter(r => r.supplier === sup.name && (state.branch === 'all' || r.branch === state.branch));
-        const retTotal = retList.reduce((s, r) => s + r.total, 0);
-        const totalBuy = Math.max(0, impTotal + directTotal - retTotal);
-        const debt = Math.max(0, totalBuy - impPaid);
-        return { ...sup, totalBuy, paid: impPaid, debt };
+      });
+      (state.data.purchaseReturns || []).forEach(r => {
+        if (state.branch !== 'all' && r.branch !== state.branch) return;
+        retBySup[r.supplier] = (retBySup[r.supplier] || 0) + (r.total || 0);
+      });
+      const suppliers = state.data.suppliers.map(sup => {
+        const im = impBySup[sup.name] || { tot: 0, paid: 0 };
+        const totalBuy = Math.max(0, im.tot + (directBySup[sup.name] || 0) - (retBySup[sup.name] || 0));
+        const debt = Math.max(0, totalBuy - im.paid);
+        return { ...sup, totalBuy, paid: im.paid, debt };
       });
 
       const nccGroups = Array.from(new Set(suppliers.map(s => s.group).filter(Boolean)));
@@ -5384,7 +5441,9 @@
                       if (pList.length === 0) return '<tr><td colspan="7" class="text-center" style="padding:20px;color:var(--muted)">Chưa có phiếu nhập/trả hàng nào phù hợp.</td></tr>';
                       const sumTot = pList.reduce((s, p) => s + (p.total || 0), 0);
                       const sumPaid = pList.reduce((s, p) => s + (p.paid || 0), 0);
-                      return pList.map(p => {
+                      const pLim = getTblLimit('pur');
+                      const slicedP = pList.slice(0, pLim);
+                      return slicedP.map(p => {
                         const hasZero = (p.items||[]).some(it => (it.price||0) <= 0);
                         const debt = (p.total || 0) - (p.paid || 0);
                         return `<tr>
@@ -5399,7 +5458,7 @@
                             <button class="btn btn-outline btn-sm" style="color:var(--rose)" onclick="deletePurchaseOrder('${p.id}')">Xóa</button>
                           </td>
                         </tr>`;
-                      }).join('') + `<tr style="background:#f8fafc;font-weight:800;"><td colspan="3">TỔNG CỘNG (${pList.length} PHIẾU ĐANG LỌC)</td><td class="text-right" style="color:var(--blue);">${fmtVND(sumTot)}</td><td class="text-right" style="color:var(--emerald);">${fmtVND(sumPaid)}</td><td class="text-right" style="color:var(--rose);">${fmtVND(sumTot - sumPaid)}</td><td></td></tr>`;
+                      }).join('') + renderMoreRow('pur', slicedP.length, pList.length, 7) + `<tr style="background:#f8fafc;font-weight:800;"><td colspan="3">TỔNG CỘNG (${pList.length} PHIẾU ĐANG LỌC)</td><td class="text-right" style="color:var(--blue);">${fmtVND(sumTot)}</td><td class="text-right" style="color:var(--emerald);">${fmtVND(sumPaid)}</td><td class="text-right" style="color:var(--rose);">${fmtVND(sumTot - sumPaid)}</td><td></td></tr>`;
                     })()}
                   </tbody>
                 </table>
@@ -6623,22 +6682,27 @@
               <table>
                 <thead><tr><th>MÃ ĐƠN</th><th>NGÀY</th><th>KHÁCH HÀNG / CÔNG TRÌNH</th><th class="text-center">NĂM</th><th>ĐỢT</th><th>CHI TIẾT HÀNG</th><th class="text-right">TỔNG TIỀN</th><th class="text-right">ĐÃ TRẢ</th><th class="text-right">CÒN NỢ</th><th class="text-center">TRẠNG THÁI</th></tr></thead>
                 <tbody>
-                  ${filteredSales.length === 0 ? `<tr><td colspan="10" class="text-center" style="padding:20px;color:var(--muted);">Không tìm thấy hóa đơn nào phù hợp.</td></tr>` : filteredSales.map(s => {
-                    const owe = (s.total || 0) - (s.paid || 0);
-                    const itemsTxt = (s.items || []).map(it => `${it.name} (${it.qty} ${it.unit || ''})`).join(', ');
-                    return `<tr>
-                      <td><a href="javascript:void(0)" onclick="openInvoiceById('${s.id}')" style="font-weight:700; color:var(--blue); text-decoration:underline;" title="Bấm để xem chi tiết hoá đơn">${s.code || ''}</a></td>
-                      <td style="white-space:nowrap;">${fmtDateVN(s.date)}</td>
-                      <td>${s.customer || ''}</td>
-                      <td class="text-center"><span class="badge badge-hq">${(s.date || '').slice(0, 4)}</span></td>
-                      <td>${s.batch || 'Đợt 1'}</td>
-                      <td style="font-size:12px;">${itemsTxt || '—'}</td>
-                      <td class="text-right" style="font-weight:600;color:var(--blue);">${fmtVND(s.total)}</td>
-                      <td class="text-right" style="color:var(--emerald);">${fmtVND(s.paid)}</td>
-                      <td class="text-right" style="font-weight:700; color:${owe>0?'var(--rose)':'var(--muted)'};">${fmtVND(owe)}</td>
-                      <td class="text-center"><span class="badge" style="background:${owe>0?'#fef3c7;color:#b45309':'#dcfce7;color:#15803d'};">${owe>0?'Còn nợ':'Đã thu đủ'}</span></td>
-                    </tr>`;
-                  }).join('')}
+                  ${(() => {
+                    if (filteredSales.length === 0) return `<tr><td colspan="10" class="text-center" style="padding:20px;color:var(--muted);">Không tìm thấy hóa đơn nào phù hợp.</td></tr>`;
+                    const ptLim = getTblLimit('portal');
+                    const slicedPt = filteredSales.slice(0, ptLim);
+                    return slicedPt.map(s => {
+                      const owe = (s.total || 0) - (s.paid || 0);
+                      const itemsTxt = (s.items || []).map(it => `${it.name} (${it.qty} ${it.unit || ''})`).join(', ');
+                      return `<tr>
+                        <td><a href="javascript:void(0)" onclick="openInvoiceById('${s.id}')" style="font-weight:700; color:var(--blue); text-decoration:underline;" title="Bấm để xem chi tiết hoá đơn">${s.code || ''}</a></td>
+                        <td style="white-space:nowrap;">${fmtDateVN(s.date)}</td>
+                        <td>${s.customer || ''}</td>
+                        <td class="text-center"><span class="badge badge-hq">${(s.date || '').slice(0, 4)}</span></td>
+                        <td>${s.batch || 'Đợt 1'}</td>
+                        <td style="font-size:12px;">${itemsTxt || '—'}</td>
+                        <td class="text-right" style="font-weight:600;color:var(--blue);">${fmtVND(s.total)}</td>
+                        <td class="text-right" style="color:var(--emerald);">${fmtVND(s.paid)}</td>
+                        <td class="text-right" style="font-weight:700; color:${owe>0?'var(--rose)':'var(--muted)'};">${fmtVND(owe)}</td>
+                        <td class="text-center"><span class="badge" style="background:${owe>0?'#fef3c7;color:#b45309':'#dcfce7;color:#15803d'};">${owe>0?'Còn nợ':'Đã thu đủ'}</span></td>
+                      </tr>`;
+                    }).join('') + renderMoreRow('portal', slicedPt.length, filteredSales.length, 10);
+                  })()}
                 </tbody>
                 ${filteredSales.length > 0 ? `
                   <tfoot>
@@ -6988,15 +7052,19 @@
         const mob = window.matchMedia('(max-width: 768px)').matches;
         window._mfOpen = window._mfOpen || {};
         const isTxt = i => (i.type === 'text' || i.type === 'search') && i.inputMode !== 'numeric' && i.inputMode !== 'decimal';
-        // Gắn gợi ý thông minh (datalist) cho toàn bộ ô tìm kiếm
+        // Gắn gợi ý thông minh (datalist) cho toàn bộ ô tìm kiếm (chỉ dựng lại khi danh mục đổi)
         let dl = document.getElementById('smart-search-dl');
         if (!dl) { dl = document.createElement('datalist'); dl.id = 'smart-search-dl'; document.body.appendChild(dl); }
-        const hints = new Set();
-        (state.data && state.data.customers || []).forEach(c => { if (c.name) hints.add(c.name); if (c.group) hints.add(c.group); });
-        (state.data && state.data.products || []).forEach(p => { if (p.name) hints.add(p.name); if (p.category) hints.add(p.category); });
-        (state.data && state.data.suppliers || []).forEach(s => { if (s.name) hints.add(s.name); });
-        (state.data && state.data.sales || []).slice(0, 30).forEach(s => { if (s.code) hints.add(s.code); });
-        dl.innerHTML = Array.from(hints).slice(0, 120).map(v => `<option value="${String(v).replace(/"/g, '&quot;')}"></option>`).join('');
+        const dlSig = `${(state.data&&state.data.customers||[]).length}:${(state.data&&state.data.products||[]).length}:${(state.data&&state.data.suppliers||[]).length}`;
+        if (dl.dataset.sig !== dlSig) {
+          dl.dataset.sig = dlSig;
+          const hints = new Set();
+          (state.data && state.data.customers || []).forEach(c => { if (c.name) hints.add(c.name); if (c.group) hints.add(c.group); });
+          (state.data && state.data.products || []).forEach(p => { if (p.name) hints.add(p.name); if (p.category) hints.add(p.category); });
+          (state.data && state.data.suppliers || []).forEach(s => { if (s.name) hints.add(s.name); });
+          (state.data && state.data.sales || []).slice(0, 30).forEach(s => { if (s.code) hints.add(s.code); });
+          dl.innerHTML = Array.from(hints).slice(0, 120).map(v => `<option value="${String(v).replace(/"/g, '&quot;')}"></option>`).join('');
+        }
         mc.querySelectorAll('input.input').forEach(inp => {
           if (isTxt(inp) && !inp.getAttribute('list') && /tìm|gõ tên/i.test(inp.placeholder || '')) {
             inp.setAttribute('list', 'smart-search-dl');
@@ -7316,7 +7384,7 @@
     function scheduleCloudSync() {
       if (!_sb || _isApplyingRemote) return;
       clearTimeout(_syncTimer);
-      _syncTimer = setTimeout(pushChangedKeysToCloud, 350);
+      _syncTimer = setTimeout(pushChangedKeysToCloud, 1000);
     }
 
     async function pushChangedKeysToCloud(forceAll = false) {
@@ -7361,7 +7429,10 @@
               _lastHashes[row.key] = JSON.stringify(row.data);
             }
           });
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+          try {
+            const totalItems = (state.data.sales || []).length + (state.data.purchases || []).length + (state.data.cashbook || []).length;
+            if (totalItems < 2500) localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+          } catch (e) {}
           _isApplyingRemote = false;
           if (state.currentUser) {
             if (typeof renderNavs === 'function') renderNavs();
