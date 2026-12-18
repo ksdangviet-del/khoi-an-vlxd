@@ -621,6 +621,43 @@
       { id: 'portal', perm: 'portal', label: 'Cổng Khách Hàng', icon: svgIco('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>') }
     ];
 
+    const IDB_NAME = 'ka_vlxd_idb_v1';
+    const IDB_STORE = 'kv';
+    function _idbOpen() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject(new Error('No IDB'));
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    async function _idbSaveState(dataObj) {
+      try {
+        const db = await _idbOpen();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(dataObj, STORAGE_KEY);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {}
+    }
+    async function _idbLoadState() {
+      try {
+        const db = await _idbOpen();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(STORAGE_KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) { return null; }
+    }
+
     function loadData() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -628,16 +665,26 @@
       } catch (e) {
         state.data = JSON.parse(JSON.stringify(INITIAL_DATA));
       }
+      _idbLoadState().then(cached => {
+        if (!cached || typeof _cloudLoaded !== 'undefined' && _cloudLoaded) return;
+        const cCount = (cached.sales || []).length + (cached.purchases || []).length + (cached.cashbook || []).length;
+        const curCount = (state.data.sales || []).length + (state.data.purchases || []).length + (state.data.cashbook || []).length;
+        if (cCount > curCount) {
+          state.data = cached;
+          if (state.currentUser && typeof renderMain === 'function') renderMain();
+        }
+      });
     }
     let _localSaveTimer = null;
     function saveData() {
       clearTimeout(_localSaveTimer);
       _localSaveTimer = setTimeout(() => {
+        _idbSaveState(state.data);
         try {
           const totalItems = (state.data.sales || []).length + (state.data.purchases || []).length + (state.data.cashbook || []).length;
           if (totalItems < 2500) localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
         } catch (e) {}
-      }, 600);
+      }, 250);
       if (typeof scheduleCloudSync === 'function') scheduleCloudSync();
     }
     function getTblLimit(k) {
@@ -5641,18 +5688,20 @@
                 ${(() => {
                   const iq = removeAccents((state.impProdSearch || '').trim());
                   const cat = state.impCatFilter || 'all';
+                  const curSup = (state.impForm && state.impForm.sup) || (suppliers[0] ? suppliers[0].name : '');
                   const pinnedNames = ['xi HTPC40', 'thép D10', 'cát bê tông', 'đá 1x2', 'gạch 2 lỗ A1 HLGĐ', 'bê tông m200'];
                   const listToShow = iq ? state.data.products.filter(p => removeAccents(`${p.code} ${p.name} ${p.category}`).includes(iq)) : (cat !== 'all' ? state.data.products.filter(p => (p.category || 'Khác') === cat) : state.data.products.filter(p => pinnedNames.includes(p.name)));
                   return `
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; max-height:380px; overflow-y:auto; padding-right:2px;">
                       ${listToShow.length === 0 ? '<div style="grid-column:1/-1;font-size:12px;color:var(--muted);padding:12px 0;text-align:center;">Không tìm thấy mặt hàng nào.</div>' : listToShow.map(p => {
                         const stock = (p.stockHQ || 0) + (p.stockCN || 0);
+                        const supPrice = getPartnerImportPrice(p, curSup);
                         return `
-                        <button type="button" onclick="const ex=state.impDraft.find(r=>r.productId==='${p.id}'); if(ex)ex.qty+=1; else state.impDraft.push({productId:'${p.id}',qty:1,price:${p.cost||0}}); renderMain();" style="display:flex; flex-direction:column; justify-content:space-between; min-height:68px; text-align:left; padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; cursor:pointer; gap:6px;">
+                        <button type="button" onclick="addProductToImpDraft('${p.id}')" style="display:flex; flex-direction:column; justify-content:space-between; min-height:68px; text-align:left; padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; cursor:pointer; gap:6px;">
                           <div style="font-weight:600; font-size:12.5px; color:#0f172a; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${p.name}</div>
                           <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:4px;">
-                            <span style="font-weight:700; font-size:12px; color:var(--accent); white-space:nowrap;">${fmtVND(p.cost||0)}<span style="font-weight:400; color:var(--muted); font-size:11px;">/${p.unit}</span></span>
-                            <span style="font-size:11px; padding:1px 6px; border-radius:6px; background:#ffffff; border:1px solid #e2e8f0; color:${stock > 0 ? '#0f172a' : '#dc2626'}; font-weight:600; white-space:nowrap;">Tồn: ${stock}</span>
+                            <span style="font-weight:700; font-size:12px; color:${supPrice > 0 ? 'var(--accent)' : '#b45309'}; white-space:nowrap;">${supPrice > 0 ? fmtVND(supPrice) : 'Chưa có giá ĐT'}<span style="font-weight:400; color:var(--muted); font-size:11px;">/${p.unit}</span></span>
+                            <span style="font-size:11px; padding:1px 6px; border-radius:6px; background:#ffffff; border:1px solid #e2e8f0; color:${isNoStockProduct(p) ? '#475569' : (stock > 0 ? '#0f172a' : '#dc2626')}; font-weight:600; white-space:nowrap;">${isNoStockProduct(p) ? 'Không tồn kho' : 'Tồn: ' + stock}</span>
                           </div>
                         </button>
                       `; }).join('')}
@@ -5665,60 +5714,65 @@
                 <div class="card-header">
                   <span class="card-title">${state.mhSubTab==='import'?'2. Chi tiết Phiếu Nhập Hàng':'2. Chi tiết Phiếu Trả Nhập Hàng'}</span>
                 </div>
+                ${(() => {
+                  const imf = state.impForm || {};
+                  const curSup = imf.sup || (suppliers[0] ? suppliers[0].name : '');
+                  const curBranch = imf.branch || 'hq';
+                  const curTr = imf.transporter || '';
+                  const curLoader = imf.loader || '';
+                  return `
                 <div class="form-2" style="margin-bottom:12px;">
-                  <div><label class="form-label">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp (A)</label><select id="imp-sup" class="select">${suppliers.map(s => `<option value="${s.name}">${s.name}</option>`).join('')}</select></div>
-                  <div><label class="form-label">Cơ sở</label><select id="imp-branch" class="select"><option value="hq">Trụ sở chính (Tuấn)</option><option value="cn">Chi nhánh (Thắng)</option></select></div>
+                  <div><label class="form-label">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp (A)</label><select id="imp-sup" class="select" onchange="onImpSupplierChange(this.value)">${suppliers.map(s => `<option value="${s.name}" ${curSup===s.name?'selected':''}>${s.name}</option>`).join('')}</select></div>
+                  <div><label class="form-label">Cơ sở</label><select id="imp-branch" class="select" onchange="saveImpFormState()"><option value="hq" ${curBranch==='hq'?'selected':''}>Trụ sở chính (Tuấn)</option><option value="cn" ${curBranch==='cn'?'selected':''}>Chi nhánh (Thắng)</option></select></div>
                 </div>
                 ${state.mhSubTab==='import' ? `
                 <div style="background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px dashed #cbd5e1;margin-bottom:12px;">
                   <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-bottom:8px;">
                     <div>
                       <label class="form-label" style="font-size:11px;">Đơn vị vận chuyển</label>
-                      <select id="imp-transporter" class="select">
+                      <select id="imp-transporter" class="select" onchange="saveImpFormState()">
                         <option value="">-- Tự vận chuyển / Không thuê --</option>
                         <optgroup label="Xe công ty (Nội bộ)">
-                          <option value="Xe 08426 - Thường KA">Xe 08426 - Thường KA</option>
-                          <option value="Xe 08410 - Khu KA">Xe 08410 - Khu KA</option>
-                          <option value="Xe 29690 - Điểm KA">Xe 29690 - Điểm KA</option>
-                          <option value="Xe Ba Bánh - Hảo KA">Xe Ba Bánh - Hảo KA</option>
-                          <option value="Xe Nâng">Xe Nâng</option>
+                          ${['Xe 08426 - Thường KA','Xe 08410 - Khu KA','Xe 29690 - Điểm KA','Xe Ba Bánh - Hảo KA','Xe Nâng'].map(v => `<option value="${v}" ${curTr===v?'selected':''}>${v}</option>`).join('')}
                         </optgroup>
                         <optgroup label="Thuê ngoài (Đối tác)">
-                          ${suppliers.map(s => `<option value="${s.name}">${s.name}</option>`).join('')}
+                          ${suppliers.map(s => `<option value="${s.name}" ${curTr===s.name?'selected':''}>${s.name}</option>`).join('')}
                         </optgroup>
                       </select>
                     </div>
-                    <div><label class="form-label" style="font-size:11px;">Cước vận chuyển (₫)</label><input id="imp-freight" type="text" inputmode="numeric" class="input" placeholder="0" value="0" oninput="formatMoneyEl(this)" /></div>
-                    <div><label class="form-label" style="font-size:11px;">Đã trả cước (₫)</label><input id="imp-freight-paid" type="text" inputmode="numeric" class="input" placeholder="0" value="0" oninput="formatMoneyEl(this)" /></div>
+                    <div><label class="form-label" style="font-size:11px;">Cước vận chuyển (₫)</label><input id="imp-freight" type="text" inputmode="numeric" class="input" placeholder="0" value="${imf.freight ? new Intl.NumberFormat('vi-VN').format(imf.freight) : '0'}" oninput="formatMoneyEl(this);saveImpFormState()" /></div>
+                    <div><label class="form-label" style="font-size:11px;">Đã trả cước (₫)</label><input id="imp-freight-paid" type="text" inputmode="numeric" class="input" placeholder="0" value="${imf.freightPaid ? new Intl.NumberFormat('vi-VN').format(imf.freightPaid) : '0'}" oninput="formatMoneyEl(this);saveImpFormState()" /></div>
                   </div>
                   <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:8px;">
                     <div>
                       <label class="form-label" style="font-size:11px;">Người bốc xếp về kho</label>
-                      <select id="imp-loader" class="select">
+                      <select id="imp-loader" class="select" onchange="saveImpFormState()">
                         <option value="">-- Không bốc xếp --</option>
-                        <option value="Xe Nâng">Xe Nâng (Nội bộ)</option>
-                        <option value="Thuê ngoài">Thuê ngoài (Chi tiền mặt)</option>
+                        <option value="Xe Nâng" ${curLoader==='Xe Nâng'?'selected':''}>Xe Nâng (Nội bộ)</option>
+                        <option value="Thuê ngoài" ${curLoader==='Thuê ngoài'?'selected':''}>Thuê ngoài (Chi tiền mặt)</option>
                         <optgroup label="Nhân viên công ty">
-                          ${((state.data.employees && state.data.employees.length > 0) ? state.data.employees : [{name:'Tuấn KA',dept:'Văn Phòng'},{name:'Phi KA',dept:'Văn Phòng'},{name:'Việt KA',dept:'Văn Phòng'},{name:'Hảo KA',dept:'Xe Ba Bánh'},{name:'Thường KA',dept:'Xe 08426'},{name:'Bảo KA',dept:'Máy Xúc CT'},{name:'Khu KA',dept:'Xe 08410'},{name:'Điểm KA',dept:'Xe 29690'},{name:'Trịnh KA (Bảo vệ)',dept:'Bảo vệ'}]).map(e => `<option value="${e.name}">${e.name} (${e.dept})</option>`).join('')}
+                          ${((state.data.employees && state.data.employees.length > 0) ? state.data.employees : [{name:'Tuấn KA',dept:'Văn Phòng'},{name:'Phi KA',dept:'Văn Phòng'},{name:'Việt KA',dept:'Văn Phòng'},{name:'Hảo KA',dept:'Xe Ba Bánh'},{name:'Thường KA',dept:'Xe 08426'},{name:'Bảo KA',dept:'Máy Xúc CT'},{name:'Khu KA',dept:'Xe 08410'},{name:'Điểm KA',dept:'Xe 29690'},{name:'Trịnh KA (Bảo vệ)',dept:'Bảo vệ'}]).map(e => `<option value="${e.name}" ${curLoader===e.name?'selected':''}>${e.name} (${e.dept})</option>`).join('')}
                         </optgroup>
                       </select>
                     </div>
-                    <div><label class="form-label" style="font-size:11px;">Tiền bốc xếp (₫)</label><input id="imp-loading" type="text" inputmode="numeric" class="input" placeholder="0" value="0" oninput="formatMoneyEl(this)" /></div>
+                    <div><label class="form-label" style="font-size:11px;">Tiền bốc xếp (₫)</label><input id="imp-loading" type="text" inputmode="numeric" class="input" placeholder="0" value="${imf.loading ? new Intl.NumberFormat('vi-VN').format(imf.loading) : '0'}" oninput="formatMoneyEl(this);saveImpFormState()" /></div>
                   </div>
                 </div>` : ''}
                 <div class="table-scroll" style="border:1px solid var(--border);border-radius:8px;margin-bottom:12px;">
                   <table>
-                    <thead><tr><th>Hàng hoá</th><th style="width:80px;">SL</th><th style="width:115px;">Đơn giá (₫)</th><th class="text-right">Thành tiền</th><th style="width:32px;"></th></tr></thead>
+                    <thead><tr><th>Hàng hoá</th><th style="width:80px;">SL</th><th style="width:125px;">Đơn giá ĐT (₫)</th><th class="text-right">Thành tiền</th><th style="width:32px;"></th></tr></thead>
                     <tbody>
                       ${state.impDraft.length === 0 ? '<tr><td colspan="5" class="text-center" style="padding:16px;color:var(--muted)">Bấm chọn hàng hoá bên trái để thêm</td></tr>' : state.impDraft.map((r, i) => {
-                        const prod = state.data.products.find(p => p.id === r.productId);
+                        const prod = findProductForItem(r);
+                        const dispName = (prod ? prod.name : '') || r.name || '(Chưa rõ tên hàng)';
+                        const dispUnit = (prod ? prod.unit : '') || r.unit || '';
                         return `
                         <tr>
-                          <td><strong style="color:var(--accent);">${prod ? prod.name : ''}</strong> <span style="font-size:11px;color:var(--muted);">(${prod ? prod.unit : ''})</span></td>
+                          <td><strong style="color:var(--accent);">${dispName}</strong>${dispUnit ? ` <span style="font-size:11px;color:var(--muted);">(${dispUnit})</span>` : ''}</td>
                           <td><input type="text" inputmode="decimal" class="input" style="padding:4px;text-align:center;font-size:12px;" value="${r.qty}" oninput="onImpQtyInput(${i}, this.value)" /></td>
-                          <td><input type="text" inputmode="numeric" class="input" style="padding:4px;text-align:right;font-size:12px;" value="${r.price ? new Intl.NumberFormat('vi-VN').format(r.price) : ''}" placeholder="0" oninput="onImpPriceInput(${i}, this)" /></td>
+                          <td><input type="text" inputmode="numeric" class="input" style="padding:4px;text-align:right;font-size:12px;" value="${r.price ? new Intl.NumberFormat('vi-VN').format(r.price) : ''}" placeholder="Nhập giá ĐT" oninput="onImpPriceInput(${i}, this)" /></td>
                           <td class="text-right" style="font-weight:600;font-size:12px;" id="imp-row-total-${i}">${fmtVND(r.qty * r.price)}</td>
-                          <td class="text-center"><button class="btn btn-outline btn-sm" onclick="state.impDraft.splice(${i},1);renderMain()">✕</button></td>
+                          <td class="text-center"><button class="btn btn-outline btn-sm" onclick="saveImpFormState();state.impDraft.splice(${i},1);renderMain()">✕</button></td>
                         </tr>
                       `; }).join('')}
                     </tbody>
@@ -5727,9 +5781,10 @@
                 <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
                   <div><strong>Tổng cộng: <span id="imp-draft-total" style="color:var(--blue);font-size:16px;">${fmtVND(draftTotal)}</span></strong></div>
                   ${state.mhSubTab==='import'
-                    ? `<div style="display:flex;gap:8px;align-items:center;"><input id="imp-paid" type="text" inputmode="numeric" class="input" style="width:140px;" placeholder="Đã trả ngay (₫)" value="0" oninput="formatMoneyEl(this)" /><button class="btn btn-primary" onclick="submitMultiPurchase('import')">${ico14('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>')}Lưu Phiếu Nhập</button></div>`
+                    ? `<div style="display:flex;gap:8px;align-items:center;"><input id="imp-paid" type="text" inputmode="numeric" class="input" style="width:140px;" placeholder="Đã trả ngay (₫)" value="${imf.paid ? new Intl.NumberFormat('vi-VN').format(imf.paid) : '0'}" oninput="formatMoneyEl(this);saveImpFormState()" /><button class="btn btn-primary" onclick="submitMultiPurchase('import')">${ico14('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>')}Lưu Phiếu Nhập</button></div>`
                     : `<button class="btn btn-rose" onclick="submitMultiPurchase('return')">Xác nhận Trả Hàng</button>`}
                 </div>
+                `; })()}
               </div>
             </div>
             `}
@@ -5949,10 +6004,99 @@
     function onImpPriceInput(idx, el) {
       const price = formatMoneyEl(el);
       state.impDraft[idx].price = price;
+      state.impDraft[idx]._manualPrice = true;
       const rowEl = document.getElementById(`imp-row-total-${idx}`);
       if (rowEl) rowEl.textContent = fmtVND(state.impDraft[idx].qty * price);
       const totEl = document.getElementById('imp-draft-total');
       if (totEl) totEl.textContent = fmtVND(state.impDraft.reduce((s, r) => s + r.qty * r.price, 0));
+    }
+
+    function findProductForItem(it) {
+      if (!it) return null;
+      const prods = state.data.products || [];
+      if (it.productId) {
+        const byId = prods.find(p => p.id === it.productId);
+        if (byId) return byId;
+      }
+      const nm = (it.name || '').trim().toLowerCase();
+      if (nm) return prods.find(p => (p.name || '').trim().toLowerCase() === nm) || null;
+      return null;
+    }
+
+    function getPartnerImportPrice(prod, supplierName) {
+      if (!prod || !supplierName) return 0;
+      const supLower = supplierName.trim().toLowerCase();
+      const noSt = isNoStockProduct(prod);
+      const sp = (prod.supplierPrices || []).find(x => (x.supplier || '').trim().toLowerCase() === supLower);
+      if (sp && (Number(sp.price) || 0) > 0 && !(noSt && Number(sp.price) > 300000)) {
+        return Number(sp.price) || 0;
+      }
+      const nmLower = (prod.name || '').trim().toLowerCase();
+      const purs = state.data.purchases || [];
+      let bestPrice = 0, bestDate = '';
+      for (const po of purs) {
+        if (po.type === 'return') continue;
+        if ((po.supplier || '').trim().toLowerCase() !== supLower) continue;
+        const d = po.date || '';
+        for (const it of (po.items || [])) {
+          if ((it.productId && it.productId === prod.id) || (it.name || '').trim().toLowerCase() === nmLower) {
+            const pr = Number(it.price) || 0;
+            if (pr > 0 && !(noSt && pr > 300000) && d >= bestDate) {
+              bestDate = d;
+              bestPrice = pr;
+            }
+          }
+        }
+      }
+      return bestPrice;
+    }
+
+    function saveImpFormState() {
+      const supEl = document.getElementById('imp-sup');
+      const brEl = document.getElementById('imp-branch');
+      const trEl = document.getElementById('imp-transporter');
+      const frEl = document.getElementById('imp-freight');
+      const fpEl = document.getElementById('imp-freight-paid');
+      const ldEl = document.getElementById('imp-loader');
+      const lgEl = document.getElementById('imp-loading');
+      const pdEl = document.getElementById('imp-paid');
+      state.impForm = {
+        sup: supEl ? supEl.value : ((state.impForm && state.impForm.sup) || ''),
+        branch: brEl ? brEl.value : ((state.impForm && state.impForm.branch) || 'hq'),
+        transporter: trEl ? trEl.value : ((state.impForm && state.impForm.transporter) || ''),
+        freight: frEl ? parseMoney(frEl.value) : ((state.impForm && state.impForm.freight) || 0),
+        freightPaid: fpEl ? parseMoney(fpEl.value) : ((state.impForm && state.impForm.freightPaid) || 0),
+        loader: ldEl ? ldEl.value : ((state.impForm && state.impForm.loader) || ''),
+        loading: lgEl ? parseMoney(lgEl.value) : ((state.impForm && state.impForm.loading) || 0),
+        paid: pdEl ? parseMoney(pdEl.value) : ((state.impForm && state.impForm.paid) || 0)
+      };
+    }
+
+    function onImpSupplierChange(supVal) {
+      saveImpFormState();
+      if (!state.editingPurchaseId && state.impDraft && state.impDraft.length > 0) {
+        state.impDraft.forEach(r => {
+          if (r._manualPrice) return;
+          const p = findProductForItem(r);
+          if (p) r.price = getPartnerImportPrice(p, supVal);
+        });
+      }
+      renderMain();
+    }
+
+    function addProductToImpDraft(prodId) {
+      saveImpFormState();
+      const p = (state.data.products || []).find(x => x.id === prodId);
+      if (!p) return;
+      const curSup = (state.impForm && state.impForm.sup) || ((state.data.suppliers || [])[0] ? state.data.suppliers[0].name : '');
+      const supPrice = getPartnerImportPrice(p, curSup);
+      const ex = state.impDraft.find(r => r.productId === p.id || (!r.productId && r.name === p.name));
+      if (ex) {
+        ex.qty = Math.round(((Number(ex.qty) || 0) + 1) * 100) / 100;
+      } else {
+        state.impDraft.push({ productId: p.id, name: p.name, unit: p.unit || '', qty: 1, price: supPrice });
+      }
+      renderMain();
     }
 
     function editPurchaseOrder(id) {
@@ -5961,16 +6105,28 @@
       state.mhSubTab = 'import';
       state.hideImpForm = false;
       state.editingPurchaseId = id;
-      state.impDraft = (p.items || []).map(it => ({ productId: it.productId, qty: it.qty, price: it.price }));
+      state.impForm = {
+        sup: p.supplier || '',
+        branch: p.branch || 'hq',
+        transporter: p.transporter || '',
+        freight: p.freight || 0,
+        freightPaid: p.freightPaid || 0,
+        loader: p.loader || '',
+        loading: p.loading || 0,
+        paid: p.paid || 0
+      };
+      state.impDraft = (p.items || []).map(it => {
+        const prod = findProductForItem(it);
+        return {
+          productId: prod ? prod.id : (it.productId || ''),
+          name: (prod ? prod.name : '') || it.name || '',
+          unit: (prod ? prod.unit : '') || it.unit || '',
+          qty: it.qty,
+          price: it.price,
+          _manualPrice: true
+        };
+      });
       renderMain();
-      if (document.getElementById('imp-sup')) document.getElementById('imp-sup').value = p.supplier;
-      if (document.getElementById('imp-branch')) document.getElementById('imp-branch').value = p.branch || 'hq';
-      if (document.getElementById('imp-paid')) document.getElementById('imp-paid').value = new Intl.NumberFormat('vi-VN').format(p.paid || 0);
-      if (document.getElementById('imp-transporter')) document.getElementById('imp-transporter').value = p.transporter || '';
-      if (document.getElementById('imp-freight')) document.getElementById('imp-freight').value = new Intl.NumberFormat('vi-VN').format(p.freight || 0);
-      if (document.getElementById('imp-freight-paid')) document.getElementById('imp-freight-paid').value = new Intl.NumberFormat('vi-VN').format(p.freightPaid || 0);
-      if (document.getElementById('imp-loader')) document.getElementById('imp-loader').value = p.loader || '';
-      if (document.getElementById('imp-loading')) document.getElementById('imp-loading').value = new Intl.NumberFormat('vi-VN').format(p.loading || 0);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       showToast(`Đang sửa phiếu ${p.code}`);
     }
@@ -5981,7 +6137,7 @@
       const pur = state.data.purchases[idx];
       askConfirmDelete(`Bạn có chắc chắn muốn xóa phiếu nhập "${pur.code}" (${pur.supplier})? Tồn kho sẽ được trừ ngược lại.`, () => {
         (pur.items || []).forEach(it => {
-          const prod = state.data.products.find(x => x.id === it.productId);
+          const prod = findProductForItem(it);
           if (prod && !isNoStockProduct(prod)) {
             if (pur.branch === 'cn') prod.stockCN = Math.max(0, (prod.stockCN || 0) - it.qty);
             else prod.stockHQ = Math.max(0, (prod.stockHQ || 0) - it.qty);
@@ -5997,8 +6153,14 @@
       const supplier = document.getElementById('imp-sup').value;
       const branch = document.getElementById('imp-branch').value;
       const valid = state.impDraft.filter(r => r.qty > 0).map(r => {
-        const p = state.data.products.find(x => x.id === r.productId);
-        return { ...r, name: p ? p.name : '', unit: p ? p.unit : '' };
+        const p = findProductForItem(r);
+        return {
+          productId: p ? p.id : (r.productId || ''),
+          name: (p ? p.name : '') || r.name || '',
+          unit: (p ? p.unit : '') || r.unit || '',
+          qty: r.qty,
+          price: r.price
+        };
       });
       if (valid.length === 0) return showToast('Vui lòng nhập số lượng > 0!');
       const total = valid.reduce((s, r) => s + r.qty * r.price, 0);
@@ -6006,7 +6168,7 @@
         const old = state.data.purchases.find(x => x.id === state.editingPurchaseId);
         if (old) {
           (old.items || []).forEach(it => {
-            const prod = state.data.products.find(x => x.id === it.productId);
+            const prod = findProductForItem(it);
             if (prod && !isNoStockProduct(prod)) {
               if (old.branch === 'cn') prod.stockCN = Math.max(0, (prod.stockCN || 0) - it.qty);
               else prod.stockHQ = Math.max(0, (prod.stockHQ || 0) - it.qty);
@@ -6015,7 +6177,7 @@
         }
       }
       valid.forEach(r => {
-        const p = state.data.products.find(x => x.id === r.productId);
+        const p = findProductForItem(r);
         if (!p) return;
         const noSt = isNoStockProduct(p);
         if (mode === 'import') {
@@ -6023,9 +6185,8 @@
             if (branch === 'cn') p.stockCN = (p.stockCN || 0) + r.qty; else p.stockHQ = (p.stockHQ || 0) + r.qty;
           }
           if (r.price > 0 && !(noSt && r.price > 300000)) {
-            p.cost = r.price;
             if (!p.supplierPrices) p.supplierPrices = [];
-            const exSp = p.supplierPrices.find(sp => sp.supplier === supplier);
+            const exSp = p.supplierPrices.find(sp => (sp.supplier || '').trim().toLowerCase() === supplier.trim().toLowerCase());
             if (exSp) exSp.price = r.price;
             else p.supplierPrices.push({ supplier, price: r.price });
           }
@@ -6076,7 +6237,7 @@
         logAudit('Trả nhập hàng', `${code} - ${supplier} (${valid.length} SP, ${fmtVND(total)})`);
         showToast(`Đã lưu phiếu trả ${code}!`);
       }
-      state.impDraft = [];
+      state.impDraft = []; state.impForm = null;
       saveData(); renderMain();
     }
 
@@ -7721,45 +7882,153 @@
       showToast(`Đã chấm ${val} công ngày ${day} cho tất cả!`);
     }
     // ==========================================
-    // SUPABASE CLOUD SYNC & REALTIME
+    // SUPABASE CLOUD SYNC & REALTIME (HARDENED)
     // ==========================================
     const SUPABASE_URL = 'https://dkvoywmvtvfsuszkxfgc.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_I5QDx-L58pdpQIUrDUi-fw_WeumC50R';
     const SYNC_KEYS = ['products','customers','customerGroups','suppliers','sales','purchases','purchaseReturns','contracts','cashbook','employees','empAttendance','users','notifications','auditLogs','ovCustFreightRate'];
-    let _sb = null, _syncTimer = null, _lastHashes = {}, _isApplyingRemote = false;
+    const MERGE_ARRAY_KEYS = new Set(['sales','purchases','purchaseReturns','cashbook','customers','products','suppliers','notifications','auditLogs']);
+    let _sb = null, _syncTimer = null, _retryTimer = null, _lastHashes = {}, _lastUpdatedAt = {}, _cloudCounts = {};
+    let _isApplyingRemote = false, _cloudLoaded = false, _syncInFlight = false;
 
     function _setCloudStatus(txt, color) {
       const el = document.getElementById('user-role-label');
       if (el) el.innerHTML = `<span style="color:${color||'rgba(255,255,255,0.95)'};font-weight:600;">${txt}</span>`;
     }
 
+    function _cacheLocalSafe() {
+      _idbSaveState(state.data);
+      try {
+        const totalItems = (state.data.sales || []).length + (state.data.purchases || []).length + (state.data.cashbook || []).length;
+        if (totalItems < 2500) localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+      } catch (e) {}
+    }
+
+    function _mergeRemoteNewItems(key, remoteArr, localArr) {
+      if (!Array.isArray(remoteArr) || !Array.isArray(localArr)) return localArr;
+      const localIds = new Set(localArr.map(x => x && x.id).filter(Boolean));
+      const extras = remoteArr.filter(x => x && x.id && !localIds.has(x.id));
+      return extras.length > 0 ? [...localArr, ...extras] : localArr;
+    }
+
     function scheduleCloudSync() {
       if (!_sb || _isApplyingRemote) return;
       clearTimeout(_syncTimer);
-      _syncTimer = setTimeout(pushChangedKeysToCloud, 1000);
+      _syncTimer = setTimeout(() => pushChangedKeysToCloud(false), 350);
     }
 
     async function pushChangedKeysToCloud(forceAll = false) {
-      if (!_sb || !state.data) return;
-      const rows = [];
-      const now = new Date().toISOString();
+      if (!_sb || !state.data || !_cloudLoaded || _syncInFlight) return;
+      const candidates = [];
       for (const k of SYNC_KEYS) {
         if (state.data[k] === undefined) continue;
-        const raw = JSON.stringify(state.data[k]);
+        const val = state.data[k];
+        if (Array.isArray(val) && (_cloudCounts[k] || 0) >= 20 && val.length <= 5) {
+          console.warn('Skip suspicious shrink push on key:', k, val.length, 'vs cloud', _cloudCounts[k]);
+          continue;
+        }
+        const raw = JSON.stringify(val);
         if (forceAll || _lastHashes[k] !== raw) {
-          _lastHashes[k] = raw;
-          rows.push({ key: k, data: state.data[k], updated_at: now });
+          candidates.push({ key: k, data: val, raw });
         }
       }
-      if (rows.length === 0) return;
+      if (candidates.length === 0) return;
+
+      _syncInFlight = true;
       _setCloudStatus('☁ Đang đồng bộ...', '#fef08a');
-      const { error } = await _sb.from('app_store').upsert(rows, { onConflict: 'key' });
-      if (error) {
-        console.warn('Supabase sync error:', error);
-        _setCloudStatus('☁ Lỗi đồng bộ (lưu cục bộ)', '#fecaca');
+      let anyError = false;
+      try {
+        // Check remote updated_at for large list keys so two active devices don't blindly overwrite new entries
+        const mergeCheckKeys = candidates.map(c => c.key).filter(k => MERGE_ARRAY_KEYS.has(k));
+        if (mergeCheckKeys.length > 0) {
+          const { data: meta } = await _sb.from('app_store').select('key, updated_at').in('key', mergeCheckKeys);
+          if (meta) {
+            for (const m of meta) {
+              if (_lastUpdatedAt[m.key] && m.updated_at && m.updated_at !== _lastUpdatedAt[m.key]) {
+                const { data: remRows } = await _sb.from('app_store').select('key, data, updated_at').eq('key', m.key);
+                if (remRows && remRows[0]) {
+                  const cand = candidates.find(c => c.key === m.key);
+                  if (cand && Array.isArray(remRows[0].data) && Array.isArray(cand.data)) {
+                    cand.data = _mergeRemoteNewItems(m.key, remRows[0].data, cand.data);
+                    state.data[m.key] = cand.data;
+                    cand.raw = JSON.stringify(cand.data);
+                  }
+                  _lastUpdatedAt[m.key] = remRows[0].updated_at || '';
+                }
+              }
+            }
+          }
+        }
+
+        const now = new Date().toISOString();
+        for (const c of candidates) {
+          const { data: upRes, error } = await _sb.from('app_store')
+            .upsert({ key: c.key, data: c.data, updated_at: now }, { onConflict: 'key' })
+            .select('key, updated_at');
+          if (error) {
+            console.warn('Supabase sync error for', c.key, error);
+            anyError = true;
+          } else {
+            _lastHashes[c.key] = c.raw;
+            _lastUpdatedAt[c.key] = (upRes && upRes[0] && upRes[0].updated_at) ? upRes[0].updated_at : now;
+            if (Array.isArray(c.data)) _cloudCounts[c.key] = c.data.length;
+          }
+        }
+        _cacheLocalSafe();
+      } catch (e) {
+        console.warn('Supabase push exception:', e);
+        anyError = true;
+      } finally {
+        _syncInFlight = false;
+      }
+
+      if (anyError) {
+        _setCloudStatus('☁ Đang thử đồng bộ lại...', '#fecaca');
+        clearTimeout(_retryTimer);
+        _retryTimer = setTimeout(() => pushChangedKeysToCloud(false), 5000);
       } else {
         _setCloudStatus('☁ Đã đồng bộ đám mây', '#bbf7d0');
       }
+    }
+
+    async function pullUpdatedCloudKeys() {
+      if (!_sb || !_cloudLoaded || _syncInFlight) return;
+      try {
+        const { data: metas, error } = await _sb.from('app_store').select('key, updated_at');
+        if (error || !metas) return;
+        const staleKeys = [];
+        for (const m of metas) {
+          if (!SYNC_KEYS.includes(m.key)) continue;
+          const localRaw = state.data[m.key] !== undefined ? JSON.stringify(state.data[m.key]) : '';
+          const isDirty = _lastHashes[m.key] && _lastHashes[m.key] !== localRaw;
+          if (!isDirty && m.updated_at && _lastUpdatedAt[m.key] !== m.updated_at) {
+            staleKeys.push(m.key);
+          }
+        }
+        if (staleKeys.length === 0) return;
+        const { data: rows, error: err2 } = await _sb.from('app_store').select('key, data, updated_at').in('key', staleKeys);
+        if (err2 || !rows) return;
+        let changed = false;
+        _isApplyingRemote = true;
+        rows.forEach(row => {
+          const raw = JSON.stringify(row.data);
+          _lastUpdatedAt[row.key] = row.updated_at || '';
+          if (Array.isArray(row.data)) _cloudCounts[row.key] = row.data.length;
+          if (_lastHashes[row.key] !== raw) {
+            _lastHashes[row.key] = raw;
+            state.data[row.key] = row.data;
+            changed = true;
+          }
+        });
+        if (changed) _cacheLocalSafe();
+        _isApplyingRemote = false;
+        if (changed) {
+          if (typeof updateNotifBadge === 'function') updateNotifBadge();
+          const active = document.activeElement;
+          const isTyping = active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName);
+          if (state.currentUser && !isTyping && typeof renderMain === 'function') renderMain();
+        }
+      } catch (e) {}
     }
 
     async function initCloudSync() {
@@ -7767,10 +8036,11 @@
       try {
         _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
         _setCloudStatus('☁ Đang tải dữ liệu...', '#fef08a');
-        const { data, error } = await _sb.from('app_store').select('key, data');
+        const { data, error } = await _sb.from('app_store').select('key, data, updated_at');
         if (error) {
           console.warn('Supabase load error:', error);
-          _setCloudStatus('☁ Chế độ ngoại tuyến', '#fecaca');
+          _setCloudStatus('☁ Chế độ ngoại tuyến (giữ cache cục bộ)', '#fecaca');
+          setTimeout(initCloudSync, 8000);
           return;
         }
         if (data && data.length > 0) {
@@ -7779,13 +8049,13 @@
             if (SYNC_KEYS.includes(row.key)) {
               state.data[row.key] = row.data;
               _lastHashes[row.key] = JSON.stringify(row.data);
+              _lastUpdatedAt[row.key] = row.updated_at || '';
+              if (Array.isArray(row.data)) _cloudCounts[row.key] = row.data.length;
             }
           });
-          try {
-            const totalItems = (state.data.sales || []).length + (state.data.purchases || []).length + (state.data.cashbook || []).length;
-            if (totalItems < 2500) localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
-          } catch (e) {}
+          _cacheLocalSafe();
           _isApplyingRemote = false;
+          _cloudLoaded = true;
           if (state.currentUser) {
             if (typeof renderNavs === 'function') renderNavs();
             if (typeof renderMain === 'function') renderMain();
@@ -7793,20 +8063,25 @@
           }
           _setCloudStatus('☁ Đã đồng bộ đám mây', '#bbf7d0');
         } else {
+          _cloudLoaded = true;
           await pushChangedKeysToCloud(true);
         }
 
-        // Lắng nghe cập nhật thời gian thực từ các máy khác
+        // Lắng nghe cập nhật thời gian thực từ các máy khác (cho các bảng nhỏ < 1MB)
         _sb.channel('app_store_changes')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'app_store' }, payload => {
             const row = payload.new;
             if (!row || !SYNC_KEYS.includes(row.key)) return;
+            const localRaw = state.data[row.key] !== undefined ? JSON.stringify(state.data[row.key]) : '';
+            if (_lastHashes[row.key] && _lastHashes[row.key] !== localRaw) return;
             const raw = JSON.stringify(row.data);
             if (_lastHashes[row.key] === raw) return;
             _isApplyingRemote = true;
             _lastHashes[row.key] = raw;
+            if (row.updated_at) _lastUpdatedAt[row.key] = row.updated_at;
+            if (Array.isArray(row.data)) _cloudCounts[row.key] = row.data.length;
             state.data[row.key] = row.data;
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+            _cacheLocalSafe();
             _isApplyingRemote = false;
             if (typeof updateNotifBadge === 'function') updateNotifBadge();
             const active = document.activeElement;
@@ -7816,11 +8091,29 @@
             }
           })
           .subscribe();
+
+        // Kiểm tra đồng bộ định kỳ & khi quay lại tab (bù cho payload >1MB như sales/purchases mà Realtime bỏ qua)
+        setInterval(pullUpdatedCloudKeys, 25000);
+        window.addEventListener('focus', pullUpdatedCloudKeys);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') {
+            clearTimeout(_syncTimer);
+            _idbSaveState(state.data);
+            pushChangedKeysToCloud(false);
+          } else if (document.visibilityState === 'visible') {
+            pullUpdatedCloudKeys();
+          }
+        });
+        window.addEventListener('pagehide', () => {
+          clearTimeout(_syncTimer);
+          _idbSaveState(state.data);
+          pushChangedKeysToCloud(false);
+        });
       } catch (e) {
         console.warn('Cloud sync init failed:', e);
       }
     }
-    setTimeout(initCloudSync, 300);
+    setTimeout(initCloudSync, 100);
 </script>
 </body>
 </html>
