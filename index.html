@@ -1111,17 +1111,26 @@
 
       const refMs = new Date(maxSysDate + 'T00:00:00').getTime();
       const custDebt = {};
+      const cashInByCust = {};
+      (state.data.cashbook || []).forEach(cb => {
+        if (state.branch !== 'all' && cb.branch !== state.branch) return;
+        if (cb.type !== 'in' || !cb.customer) return;
+        const k = cb.customer.trim().toLowerCase();
+        cashInByCust[k] = (cashInByCust[k] || 0) + (Number(cb.amount) || 0);
+      });
       (state.data.sales || []).forEach(s => {
         if (state.branch !== 'all' && s.branch !== state.branch) return;
         const cn = (s.customer || '').trim();
         if (!cn || cn === 'Khách lẻ' || cn === 'KL') return;
-        if (!custDebt[cn]) custDebt[cn] = { name: cn, total: 0, paid: 0, lastDate: '' };
-        custDebt[cn].total += Number(s.total) || 0;
-        custDebt[cn].paid += Number(s.paid) || 0;
-        if ((Number(s.total) || 0) > (Number(s.paid) || 0) && (s.date || '') > custDebt[cn].lastDate) custDebt[cn].lastDate = s.date || '';
+        const k = cn.toLowerCase();
+        if (!custDebt[k]) custDebt[k] = { name: cn, total: 0, paid: 0, lastDate: '' };
+        custDebt[k].total += Number(s.total) || 0;
+        custDebt[k].paid += Number(s.paid) || 0;
+        if ((Number(s.total) || 0) > (Number(s.paid) || 0) && (s.date || '') > custDebt[k].lastDate) custDebt[k].lastDate = s.date || '';
       });
       const overdueCustomers = Object.values(custDebt).map(c => {
-        const debt = c.total - c.paid;
+        const effPaid = Math.max(c.paid, cashInByCust[c.name.toLowerCase()] || 0);
+        const debt = c.total - effPaid;
         const dMs = c.lastDate ? new Date(c.lastDate + 'T00:00:00').getTime() : refMs;
         const days = Math.max(0, Math.round((refMs - dMs) / 86400000));
         return { name: c.name, debt, lastDate: c.lastDate, days };
@@ -9171,9 +9180,13 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                   <thead><tr><th>Khách hàng / Công trình</th><th>Nhóm</th><th class="text-right">Số đơn</th><th class="text-right">Tổng mua</th><th class="text-right">Đã thanh toán</th><th class="text-right">Còn nợ / Dư</th></tr></thead>
                   <tbody>
                     ${targetCusts.map(c => {
-                      const cs = allSales.filter(s => s.customer.toLowerCase() === c.name.toLowerCase());
+                      const cLow = c.name.toLowerCase();
+                      const cs = allSales.filter(s => (s.customer || '').toLowerCase() === cLow);
                       const bought = cs.reduce((s, o) => s + (o.total || 0), 0);
-                      const paid = cs.reduce((s, o) => s + (o.paid || 0), 0);
+                      const paidOrders = cs.reduce((s, o) => s + (o.paid || 0), 0);
+                      const paidCash = cashIn.filter(cb => (cb.customer || '').toLowerCase() === cLow).reduce((s, cb) => s + (cb.amount || 0), 0);
+                      const depCust = deposits.filter(ct => (ct.customer || '').toLowerCase() === cLow).reduce((s, ct) => s + (ct.deposit || 0) + (ct.items || []).reduce((si, it) => si + (it.deposit || 0), 0), 0);
+                      const paid = Math.max(paidOrders, paidCash) + depCust;
                       const owe = bought - paid;
                       return `<tr>
                         <td><strong>${c.name}</strong></td>
