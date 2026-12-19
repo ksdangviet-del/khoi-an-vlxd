@@ -1,0 +1,19 @@
+{
+  "name": "Khởi An VLXD Pro",
+  "short_name": "Khởi An",
+  "description": "Quản lý vật liệu xây dựng, công nợ, sổ quỹ & hợp đồng — Công ty CP XD Khởi An",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#dc2626",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "apple-touch-icon.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
