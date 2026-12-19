@@ -3549,7 +3549,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                       ${customers.map(k => `<option value="${k.name}">${k.subName ? k.subName + ' — ' : ''}${k.address || k.code}</option>`).join('')}
                     </datalist>
                   </div>
-                  <div><label class="form-label">${state.posOrderMode==='return' ? 'Thuộc Đợt nào (Trả hàng theo Đợt)' : 'Đợt giao (tăng khi chốt đợt)'}</label><input id="pos-batch" list="pos-batch-list" class="input" value="${state.posForm ? state.posForm.batch : 'Đợt 1'}" /><datalist id="pos-batch-list">${[1,2,3,4,5,6,7,8,9,10].map(n => `<option value="Đợt ${n}"></option>`).join('')}</datalist></div>
+                  <div class="form-2">
+                    <div><label class="form-label">Ngày lập phiếu</label><input id="pos-date" type="date" class="input" value="${(state.posForm && state.posForm.date) ? state.posForm.date : new Date().toISOString().slice(0, 10)}" onchange="savePosFormState()" /></div>
+                    <div><label class="form-label">${state.posOrderMode==='return' ? 'Thuộc Đợt nào' : 'Đợt giao'}</label><input id="pos-batch" list="pos-batch-list" class="input" value="${state.posForm ? state.posForm.batch : 'Đợt 1'}" /><datalist id="pos-batch-list">${[1,2,3,4,5,6,7,8,9,10].map(n => `<option value="Đợt ${n}"></option>`).join('')}</datalist></div>
+                  </div>
                 </div>
                 ${(() => {
                   const custName = (state.posForm && state.posForm.cust) ? state.posForm.cust.trim().toLowerCase() : '';
@@ -3931,6 +3934,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (!c) return;
       state.posForm = {
         cust: c.value,
+        date: document.getElementById('pos-date') ? document.getElementById('pos-date').value : new Date().toISOString().slice(0, 10),
         batch: document.getElementById('pos-batch') ? document.getElementById('pos-batch').value : 'Đợt 1',
         addr: document.getElementById('pos-addr') ? document.getElementById('pos-addr').value : '',
         truck: document.getElementById('pos-truck') ? document.getElementById('pos-truck').value : '',
@@ -4086,7 +4090,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       state.posBranch = s.branch;
       state.posUseCommonDep = (s.depositDeducted || 0) > 0;
       state.posForm = {
-        cust: s.customer, batch: s.batch || 'Đợt 1', addr: s.address || '', truck: s.truck || '', paid: Math.max(0, (s.paid || 0) - (s.depositDeducted || 0)),
+        cust: s.customer, date: s.date || new Date().toISOString().slice(0, 10), batch: s.batch || 'Đợt 1', addr: s.address || '', truck: s.truck || '', paid: Math.max(0, (s.paid || 0) - (s.depositDeducted || 0)),
         freight: s.freight ? new Intl.NumberFormat('vi-VN').format(s.freight) : '0',
         loading: s.loading ? new Intl.NumberFormat('vi-VN').format(s.loading) : '0',
         loader: s.loader || '',
@@ -4149,7 +4153,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
 
     function submitPOS() {
       if (state.posCart.length === 0) return showToast('Giỏ hàng trống!');
-      const _posChkDate = state.editingSaleId ? ((state.data.sales || []).find(x => x.id === state.editingSaleId) || {}).date : new Date().toISOString().slice(0, 10);
+      const _posInputDate = (document.getElementById('pos-date') && document.getElementById('pos-date').value) || new Date().toISOString().slice(0, 10);
+      const _posChkDate = state.editingSaleId ? ((state.data.sales || []).find(x => x.id === state.editingSaleId) || {}).date : _posInputDate;
       if (!guardMonthUnlocked(_posChkDate, state.editingSaleId ? 'cập nhật đơn bán' : 'tạo đơn mới')) return;
       if (!state.data.purchases) state.data.purchases = [];
       if (!state.data.cashbook) state.data.cashbook = [];
@@ -4169,7 +4174,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         const loader = document.getElementById('pos-loader') ? document.getElementById('pos-loader').value.trim() : '';
         const extDriver = parseMoney(document.getElementById('pos-ext-driver') ? document.getElementById('pos-ext-driver').value : '0');
         const extDriverName = document.getElementById('pos-ext-driver-name') ? document.getElementById('pos-ext-driver-name').value.trim() : '';
-        const todayStr = new Date().toISOString().slice(0, 10);
+        const todayStr = _posInputDate;
         if (!state.data.purchaseReturns) state.data.purchaseReturns = [];
         let hasKhoRet = false;
         state.posCart.forEach(c => {
@@ -4294,7 +4299,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       const extDriverName = (document.getElementById('pos-ext-driver-name') ? document.getElementById('pos-ext-driver-name').value : '').trim();
       const truckCenter = COST_CENTERS_14.find(cc => truck.includes(cc)) || 'Kho Vật Liệu';
       const hasKhoItem = state.posCart.some(c => !c.supplier || c.supplier === 'Kho công ty');
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = _posInputDate;
 
       if (state.editingSaleId) {
         const old = state.data.sales.find(x => x.id === state.editingSaleId);
@@ -4323,7 +4328,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
               note: `Tự động từ đơn bán ${old.code} (Chờ KT chốt giá)`
             });
           });
-          old.branch = state.posBranch; old.customer = customer; old.address = address;
+          old.date = todayStr; old.branch = state.posBranch; old.customer = customer; old.address = address;
           old.batch = batch; old.truck = truck;
           old.freight = freight; old.loading = loading; old.loader = loader; old.extDriver = extDriver; old.extDriverName = extDriverName;
           old.proofPhoto = (state.posForm && state.posForm.proofPhoto) ? state.posForm.proofPhoto : (old.proofPhoto || '');
@@ -4724,6 +4729,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
               ${['Thu công nợ KH', 'Thanh toán NCC', 'Đổ dầu', 'Cước xe', 'Bốc xếp', 'Ứng lương'].map(txt => `<button type="button" class="cb-chip" onclick="const el=document.getElementById('cb-content');if(el){el.value='${txt}';el.focus();}">${txt}</button>`).join('')}
             </div>
             <div class="form-grid">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <label class="form-label" style="margin:0;">Ngày thu/chi:</label>
+                <input id="cb-date" type="date" class="input" style="width:auto;height:34px;" value="${state.cbDate || new Date().toISOString().slice(0, 10)}" onchange="state.cbDate=this.value" />
+              </div>
               ${cbTab === 'cust' ? `
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
                   <div>
@@ -4957,7 +4966,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       const note = elVal('cb-note');
       if (amount <= 0) return showToast('Vui lòng nhập số tiền > 0!');
       if (!content) return showToast('Vui lòng nhập Nội dung!');
-      const _cbChkDate = state.editingCashbookId ? ((state.data.cashbook || []).find(x => x.id === state.editingCashbookId) || {}).date : new Date().toISOString().slice(0, 10);
+      const _cbInputDate = elVal('cb-date') || state.cbDate || new Date().toISOString().slice(0, 10);
+      const _cbChkDate = state.editingCashbookId ? ((state.data.cashbook || []).find(x => x.id === state.editingCashbookId) || {}).date : _cbInputDate;
       if (!guardMonthUnlocked(_cbChkDate, state.editingCashbookId ? 'sửa phiếu quỹ' : 'lập phiếu quỹ mới')) return;
       if (!state.data.cashbook) state.data.cashbook = [];
 
@@ -5002,7 +5012,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (state.editingCashbookId) {
         const old = (state.data.cashbook || []).find(x => x.id === state.editingCashbookId);
         if (old) {
-          old.type = type; old.category = category; old.branch = branch;
+          old.date = _cbInputDate; old.type = type; old.category = category; old.branch = branch;
           old.staff = staff; old.amount = amount; old.content = content;
           old.customer = customer; old.supplier = supplier; old.receiver = receiver; old.note = note;
           state.editingCashbookId = null;
@@ -5014,9 +5024,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
 
       state.data.cashbook.unshift({
         id: 'cb' + Date.now(), type, category, branch,
-        date: new Date().toISOString().slice(0, 10),
+        date: _cbInputDate,
         staff, amount, content, customer, supplier, receiver, note
       });
+      state.cbDate = null;
       logAudit('Sổ quỹ', `${type==='in'?'Thu':'Chi'} ${fmtVND(amount)} [${category}]: ${content}${receiver?' -> '+receiver:''}`);
       pushAppNotif({ type: 'cash', title: (type==='in'?'Phiếu Thu':'Phiếu Chi') + ' mới', body: `${customer || supplier || receiver || category} • ${type==='in'?'+':'-'}${fmtVND(amount)}${content?' ('+content+')':''}`, customer: customer || '', branch });
       saveData(); renderMain(); showToast('Đã lưu phiếu Sổ quỹ!');
@@ -5075,6 +5086,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (!c) return;
       if (!guardMonthUnlocked(c.date, 'sửa phiếu Sổ quỹ')) return;
       state.editingCashbookId = id;
+      state.cbDate = c.date || new Date().toISOString().slice(0, 10);
       state.cbStaff = c.staff || 'Tuấn KA';
       state.cbFormTab = c.customer ? 'cust' : (c.supplier ? 'sup' : 'internal');
       renderMain();
@@ -7599,6 +7611,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                     <div><label class="form-label">${ico14('<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>')}Nhà cung cấp (A)</label><select id="imp-sup" class="select" onchange="onImpSupplierChange(this.value)">${suppliers.map(s => `<option value="${s.name}" ${curSup===s.name?'selected':''}>${s.name}</option>`).join('')}</select></div>
                     <div><label class="form-label">Cơ sở</label><select id="imp-branch" class="select" onchange="saveImpFormState()"><option value="hq" ${curBranch==='hq'?'selected':''}>Trụ sở chính (Tuấn)</option><option value="cn" ${curBranch==='cn'?'selected':''}>Chi nhánh (Thắng)</option></select></div>
                   </div>
+                  <div style="margin-bottom:12px;"><label class="form-label">Ngày lập phiếu</label><input id="imp-date" type="date" class="input" value="${imf.date || new Date().toISOString().slice(0, 10)}" onchange="saveImpFormState()" />
+                  </div>
                   ${state.mhSubTab==='import' ? `
                   <div style="background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px dashed #cbd5e1;">
                     <div class="imp-grid-stack" style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-bottom:8px;">
@@ -7968,6 +7982,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     function saveImpFormState() {
       const supEl = document.getElementById('imp-sup');
       const brEl = document.getElementById('imp-branch');
+      const dtEl = document.getElementById('imp-date');
       const trEl = document.getElementById('imp-transporter');
       const frEl = document.getElementById('imp-freight');
       const fpEl = document.getElementById('imp-freight-paid');
@@ -7977,6 +7992,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       state.impForm = {
         sup: supEl ? supEl.value : ((state.impForm && state.impForm.sup) || ''),
         branch: brEl ? brEl.value : ((state.impForm && state.impForm.branch) || 'hq'),
+        date: dtEl ? dtEl.value : ((state.impForm && state.impForm.date) || new Date().toISOString().slice(0, 10)),
         transporter: trEl ? trEl.value : ((state.impForm && state.impForm.transporter) || ''),
         freight: frEl ? parseMoney(frEl.value) : ((state.impForm && state.impForm.freight) || 0),
         freightPaid: fpEl ? parseMoney(fpEl.value) : ((state.impForm && state.impForm.freightPaid) || 0),
@@ -8024,6 +8040,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       state.impForm = {
         sup: p.supplier || '',
         branch: p.branch || 'hq',
+        date: p.date || new Date().toISOString().slice(0, 10),
         transporter: p.transporter || '',
         freight: p.freight || 0,
         freightPaid: p.freightPaid || 0,
@@ -8092,7 +8109,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         };
       });
       if (valid.length === 0) return showToast('Vui lòng nhập số lượng > 0!');
-      const _impChkDate = (mode === 'import' && state.editingPurchaseId) ? ((state.data.purchases || []).find(x => x.id === state.editingPurchaseId) || {}).date : new Date().toISOString().slice(0, 10);
+      const _impInputDate = (document.getElementById('imp-date') && document.getElementById('imp-date').value) || new Date().toISOString().slice(0, 10);
+      const _impChkDate = (mode === 'import' && state.editingPurchaseId) ? ((state.data.purchases || []).find(x => x.id === state.editingPurchaseId) || {}).date : _impInputDate;
       if (!guardMonthUnlocked(_impChkDate, state.editingPurchaseId ? 'cập nhật phiếu nhập' : 'lưu phiếu nhập/trả hàng')) return;
       const total = valid.reduce((s, r) => s + r.qty * r.price, 0);
       if (mode === 'import' && state.editingPurchaseId) {
@@ -8150,7 +8168,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         if (state.editingPurchaseId) {
           const old = state.data.purchases.find(x => x.id === state.editingPurchaseId);
           if (old) {
-            old.branch = branch; old.supplier = supplier; old.items = valid; old.total = total; old.paid = paid;
+            old.date = _impInputDate; old.branch = branch; old.supplier = supplier; old.items = valid; old.total = total; old.paid = paid;
             old.transporter = transporter; old.freight = freight; old.freightPaid = freightPaid; old.loader = loader; old.loading = loading;
             old.proofPhoto = (state.impForm && state.impForm.proofPhoto) ? state.impForm.proofPhoto : (old.proofPhoto || '');
             if (old.linkedSaleId) {
@@ -8175,13 +8193,13 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         } else {
           const code = generateUniqueCode('PN', state.data.purchases);
           const impPhoto = (state.impForm && state.impForm.proofPhoto) ? state.impForm.proofPhoto : '';
-          state.data.purchases.unshift({ id: 'pn' + Date.now(), code, date: new Date().toISOString().slice(0, 10), branch, supplier, importType: 'Nhập kho', items: valid.map(r => ({ ...r, importType: 'Nhập kho' })), total, paid, transporter, freight, freightPaid, loader, loading, proofPhoto: impPhoto });
+          state.data.purchases.unshift({ id: 'pn' + Date.now(), code, date: _impInputDate, branch, supplier, importType: 'Nhập kho', items: valid.map(r => ({ ...r, importType: 'Nhập kho' })), total, paid, transporter, freight, freightPaid, loader, loading, proofPhoto: impPhoto });
           logAudit('Nhập hàng', `${code} - ${supplier} (${valid.length} SP, ${fmtVND(total)})`);
           showToast(`Đã lưu phiếu nhập ${code}!`);
         }
       } else {
         const code = generateUniqueCode('PT', state.data.purchaseReturns);
-        state.data.purchaseReturns.unshift({ id: 'pt' + Date.now(), code, date: new Date().toISOString().slice(0, 10), branch, supplier, items: valid, total });
+        state.data.purchaseReturns.unshift({ id: 'pt' + Date.now(), code, date: _impInputDate, branch, supplier, items: valid, total });
         logAudit('Trả nhập hàng', `${code} - ${supplier} (${valid.length} SP, ${fmtVND(total)})`);
         showToast(`Đã lưu phiếu trả ${code}!`);
       }
