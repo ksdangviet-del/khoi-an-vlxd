@@ -818,6 +818,10 @@
       } catch (e) { return null; }
     }
 
+    function _dataRecordCount(d) {
+      if (!d) return 0;
+      return (d.sales || []).length + (d.purchases || []).length + (d.cashbook || []).length + (d.contracts || []).length;
+    }
     function loadData() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -826,11 +830,12 @@
         state.data = JSON.parse(JSON.stringify(INITIAL_DATA));
       }
       _idbLoadState().then(cached => {
-        if (!cached || typeof _cloudLoaded !== 'undefined' && _cloudLoaded) return;
-        const cCount = (cached.sales || []).length + (cached.purchases || []).length + (cached.cashbook || []).length;
-        const curCount = (state.data.sales || []).length + (state.data.purchases || []).length + (state.data.cashbook || []).length;
+        if (!cached || (typeof _hasCloudDataApplied !== 'undefined' && _hasCloudDataApplied)) return;
+        const cCount = _dataRecordCount(cached);
+        const curCount = _dataRecordCount(state.data);
         if (cCount > curCount) {
           state.data = cached;
+          if (!state.currentUser && typeof restoreSavedSessionOnBoot === 'function') restoreSavedSessionOnBoot();
           if (state.currentUser && typeof renderMain === 'function') renderMain();
         }
       });
@@ -841,8 +846,7 @@
       _localSaveTimer = setTimeout(() => {
         _idbSaveState(state.data);
         try {
-          const totalItems = (state.data.sales || []).length + (state.data.purchases || []).length + (state.data.cashbook || []).length;
-          if (totalItems < 2500) localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
         } catch (e) {}
       }, 250);
       if (typeof scheduleCloudSync === 'function') scheduleCloudSync();
@@ -1414,6 +1418,11 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         localStorage.setItem(SAVE_SESSION_KEY, JSON.stringify({
           id: user.id,
           username: user.username,
+          name: user.name,
+          role: user.role,
+          scope: user.scope,
+          custScope: user.custScope || 'all',
+          perms: user.perms || { overview: true },
           ts: Date.now()
         }));
       } catch (e) {}
@@ -1426,9 +1435,20 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         if (!raw) return false;
         const saved = JSON.parse(raw);
         if (!saved || !saved.username) return false;
-        const u = (state.data && state.data.users || []).find(x =>
+        let u = (state.data && state.data.users || []).find(x =>
           (x.username || '').toLowerCase() === String(saved.username).toLowerCase()
         );
+        if (!u && saved.name && saved.perms) {
+          u = {
+            id: saved.id || saved.username,
+            username: saved.username,
+            name: saved.name,
+            role: saved.role || 'staff',
+            scope: saved.scope || 'all',
+            custScope: saved.custScope || 'all',
+            perms: saved.perms
+          };
+        }
         if (!u) return false;
         _completeUserSignIn(u, true);
         return true;
@@ -1437,7 +1457,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       }
     }
 
-    function _completeUserSignIn(user, isAutoRestore) {
+    function _completeUserSignIn(user, isAutoRestore, keepCurrentTab) {
       state._explicitLoggedOut = false;
       state.currentUser = user;
       state.branch = user.scope === 'all' ? 'all' : user.scope;
@@ -1445,9 +1465,12 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (!isAutoRestore) _saveRememberSession(user);
 
       const firstAllowed = ALL_NAVS.find(n => hasPerm(user, n.perm));
-      state.tab = firstAllowed ? firstAllowed.id : 'overview';
+      if (!keepCurrentTab || !state.tab || !hasPerm(user, (ALL_NAVS.find(n => n.id === state.tab) || {}).perm || 'overview')) {
+        state.tab = firstAllowed ? firstAllowed.id : 'overview';
+      }
+      const curNav = ALL_NAVS.find(n => n.id === state.tab) || firstAllowed;
       const titleEl = document.getElementById('page-title');
-      if (titleEl) titleEl.textContent = firstAllowed ? firstAllowed.label : 'Tổng quan';
+      if (titleEl) titleEl.textContent = curNav ? curNav.label : 'Tổng quan';
 
       state.cbStaff = null;
       document.getElementById('login-screen').style.display = 'none';
@@ -1460,13 +1483,15 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       renderMain();
     }
 
-    async function _trySupabaseAuthLogin(username, pass) {
+    async function _trySupabaseAuthLogin(username, pass, opts) {
+      opts = opts || {};
       if (!_sb || !_sb.auth) return false;
       const email = username.includes('@') ? username : (username + '@khoianvlxd.local');
       try {
         const { data, error } = await _sb.auth.signInWithPassword({ email, password: pass });
         if (error || !data || !data.session) return false;
         state.sbSession = data.session;
+        state._sbRlsActive = false;
         const { data: prof } = await _sb.from('user_profiles').select('*').eq('user_id', data.session.user.id).maybeSingle();
         if (prof) {
           const authUser = {
@@ -1489,10 +1514,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
               state.data.cashbook = portalData.cashbook || [];
               state.data.contracts = portalData.contracts || [];
             }
-            _completeUserSignIn(authUser);
+            _completeUserSignIn(authUser, false, false);
             return true;
           }
-          _completeUserSignIn(authUser);
+          _completeUserSignIn(authUser, false, !!(opts.keepCurrentTab && state.currentUser));
           if (typeof initCloudSync === 'function') initCloudSync();
           return true;
         }
@@ -1517,8 +1542,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           saveData();
         }
         _completeUserSignIn(user);
-        if (state._sbRlsActive || (state.data && state.data.supabaseAuthEnabled)) {
-          _trySupabaseAuthLogin(cleanUser, pass);
+        if (_sb && _sb.auth) {
+          _trySupabaseAuthLogin(cleanUser, pass, { keepCurrentTab: true });
         }
         return;
       }
@@ -3877,28 +3902,133 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       document.getElementById('invoice-modal').classList.add('open');
     }
 
+    function _refundOrderDeposits(orderObj) {
+      const refundedOps = [];
+      if (!orderObj || !(state.data && state.data.contracts)) return refundedOps;
+      if (Array.isArray(orderObj.depositBreakdown) && orderObj.depositBreakdown.length > 0) {
+        orderObj.depositBreakdown.forEach(op => {
+          const ct = state.data.contracts.find(c => c.id === op.contractId);
+          if (!ct) return;
+          if (op.kind === 'common') {
+            const used = ct.commonDepositUsed || 0;
+            const giveBack = Math.min(used, op.amount || 0);
+            if (giveBack > 0) {
+              ct.commonDepositUsed = Math.max(0, used - giveBack);
+              refundedOps.push({ contractId: ct.id, kind: 'common', amount: giveBack });
+            }
+          } else if (op.kind === 'item') {
+            const ctItem = (ct.items || []).find(it => (op.productId && it.productId === op.productId) || it.name === op.productName);
+            if (ctItem) {
+              const used = ctItem.depositUsed || 0;
+              const giveBack = Math.min(used, op.amount || 0);
+              if (giveBack > 0) {
+                ctItem.depositUsed = Math.max(0, used - giveBack);
+                refundedOps.push({ contractId: ct.id, kind: 'item', productId: ctItem.productId || '', productName: ctItem.name || '', amount: giveBack });
+              }
+            }
+          }
+        });
+        return refundedOps;
+      }
+      let rem = orderObj.depositDeducted || 0;
+      if (rem <= 0) return refundedOps;
+      const custLow = (orderObj.customer || '').trim().toLowerCase();
+      const cts = state.data.contracts.filter(ct => ct.type === 'contract' && (ct.customer || '').trim().toLowerCase() === custLow);
+      for (const it of (orderObj.items || [])) {
+        if (rem <= 0) break;
+        let itemRem = Math.min(rem, (it.qty || 0) * (it.price || 0));
+        for (const ct of cts) {
+          if (itemRem <= 0 || rem <= 0) break;
+          const ctItem = (ct.items || []).find(ci => (it.productId && ci.productId === it.productId) || ci.name === it.name);
+          if (ctItem && (ctItem.depositUsed || 0) > 0) {
+            const giveBack = Math.min(ctItem.depositUsed, itemRem, rem);
+            if (giveBack > 0) {
+              ctItem.depositUsed = Math.max(0, (ctItem.depositUsed || 0) - giveBack);
+              itemRem -= giveBack;
+              rem -= giveBack;
+              refundedOps.push({ contractId: ct.id, kind: 'item', productId: ctItem.productId || '', productName: ctItem.name || '', amount: giveBack });
+            }
+          }
+        }
+      }
+      for (const ct of cts) {
+        if (rem <= 0) break;
+        const used = ct.commonDepositUsed || 0;
+        if (used > 0) {
+          const giveBack = Math.min(used, rem);
+          ct.commonDepositUsed = Math.max(0, used - giveBack);
+          rem -= giveBack;
+          refundedOps.push({ contractId: ct.id, kind: 'common', amount: giveBack });
+        }
+      }
+      for (const ct of cts) {
+        if (rem <= 0) break;
+        for (const ctItem of (ct.items || [])) {
+          if (rem <= 0) break;
+          const used = ctItem.depositUsed || 0;
+          if (used > 0) {
+            const giveBack = Math.min(used, rem);
+            ctItem.depositUsed = Math.max(0, used - giveBack);
+            rem -= giveBack;
+            refundedOps.push({ contractId: ct.id, kind: 'item', productId: ctItem.productId || '', productName: ctItem.name || '', amount: giveBack });
+          }
+        }
+      }
+      return refundedOps;
+    }
+
+    function _reapplyOrderDepositRefundOps(refundedOps) {
+      if (!Array.isArray(refundedOps) || !state.data || !state.data.contracts) return;
+      refundedOps.forEach(op => {
+        const ct = state.data.contracts.find(c => c.id === op.contractId);
+        if (!ct) return;
+        if (op.kind === 'common') {
+          ct.commonDepositUsed = (ct.commonDepositUsed || 0) + (op.amount || 0);
+        } else if (op.kind === 'item') {
+          const ctItem = (ct.items || []).find(it => (op.productId && it.productId === op.productId) || it.name === op.productName);
+          if (ctItem) ctItem.depositUsed = (ctItem.depositUsed || 0) + (op.amount || 0);
+        }
+      });
+    }
+
+    function _isCashbookOwnedBySale(c, saleObj) {
+      if (!c || !saleObj || !saleObj.code) return false;
+      const code = saleObj.code;
+      if (c.note === 'Đơn ' + code) return true;
+      const cnt = c.content || '';
+      return cnt === `Thu tiền ${code} (${saleObj.customer})` || cnt === `Thu tiền đơn ${code} - ${saleObj.customer}`;
+    }
+
     function cancelSaleOrder(id) {
       const idx = state.data.sales.findIndex(x => x.id === id);
       if (idx === -1) return;
       const s = state.data.sales[idx];
       if (!guardMonthUnlocked(s.date, 'xóa đơn bán')) return;
-      askConfirmDelete(`Bạn có chắc chắn muốn hủy đơn "${s.code}" (${s.customer})? Tồn kho sẽ được hoàn trả lại.`, () => {
+      askConfirmDelete(`Bạn có chắc chắn muốn hủy đơn "${s.code}" (${s.customer})? Tồn kho và tiền cọc HĐ (nếu có) sẽ được hoàn trả lại.`, () => {
         const snapSale = JSON.parse(JSON.stringify(s));
         const removedLinkedPurs = (state.data.purchases || []).filter(po => po.linkedSaleId === s.id && (po.paid || 0) === 0);
+        const removedOrderCash = (state.data.cashbook || []).filter(c => _isCashbookOwnedBySale(c, s));
         s.items.forEach(it => {
           const p = state.data.products.find(pr => pr.id === it.productId);
           if (p && !isNoStockProduct(p)) { if (s.branch === 'cn') p.stockCN += it.qty; else p.stockHQ += it.qty; }
         });
+        const refundedDeps = _refundOrderDeposits(s);
+        const refundedDepAmt = refundedDeps.reduce((sum, op) => sum + (op.amount || 0), 0);
         state.data.purchases = (state.data.purchases || []).filter(po => !(po.linkedSaleId === s.id && (po.paid || 0) === 0));
+        if (removedOrderCash.length > 0) {
+          state.data.cashbook = (state.data.cashbook || []).filter(c => !_isCashbookOwnedBySale(c, s));
+        }
         state.data.sales.splice(idx, 1);
-        logAudit('Hủy đơn bán', `${s.code} - ${s.customer} (Hoàn kho)`);
+        logAudit('Hủy đơn bán', `${s.code} - ${s.customer} (Hoàn kho${refundedDepAmt > 0 ? ', hoàn cọc ' + fmtVND(refundedDepAmt) : ''})`);
         saveData(); renderMain();
-        showToast(`Đã hủy đơn ${s.code} & hoàn tồn kho!`, 'Hoàn tác', () => {
+        showToast(`Đã hủy đơn ${s.code}, hoàn kho${refundedDepAmt > 0 ? ' & trả lại ' + fmtVND(refundedDepAmt) + ' tiền cọc HĐ' : ''}!`, 'Hoàn tác', () => {
           snapSale.items.forEach(it => {
             const p = state.data.products.find(pr => pr.id === it.productId);
             if (p && !isNoStockProduct(p)) { if (snapSale.branch === 'cn') p.stockCN = Math.max(0, (p.stockCN || 0) - it.qty); else p.stockHQ = Math.max(0, (p.stockHQ || 0) - it.qty); }
           });
+          _reapplyOrderDepositRefundOps(refundedDeps);
           if (removedLinkedPurs.length) state.data.purchases.unshift(...removedLinkedPurs);
+          if (removedOrderCash.length) state.data.cashbook.unshift(...removedOrderCash);
           state.data.sales.splice(Math.min(idx, state.data.sales.length), 0, snapSale);
           logAudit('Hoàn tác hủy đơn', `${snapSale.code} - ${snapSale.customer}`);
           saveData(); renderMain(); showToast(`Đã khôi phục đơn ${snapSale.code}!`);
@@ -4222,6 +4352,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
 
       const useCommonForAll = document.getElementById('pos-use-common-dep') ? document.getElementById('pos-use-common-dep').checked : false;
       let totalDepositDeducted = 0;
+      const depositBreakdown = [];
       const newOrderId = state.editingSaleId || ('s' + Date.now());
       const newOrderCode = state.editingSaleId ? ((state.data.sales.find(x => x.id === state.editingSaleId) || {}).code || 'HD') : ('HD-' + String(state.data.sales.length + 1).padStart(3, '0'));
       const truckPreCheck = document.getElementById('pos-truck') ? document.getElementById('pos-truck').value.trim() : '';
@@ -4257,6 +4388,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
               ctItem.depositUsed = (ctItem.depositUsed || 0) + take;
               remToDeduct -= take;
               totalDepositDeducted += take;
+              if (take > 0) depositBreakdown.push({ contractId: ct.id, kind: 'item', productId: ctItem.productId || '', productName: ctItem.name || c.name || '', amount: take });
             }
           }
           if (remToDeduct > 0) {
@@ -4269,6 +4401,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                 ct.commonDepositUsed = (ct.commonDepositUsed || 0) + take;
                 remToDeduct -= take;
                 totalDepositDeducted += take;
+                if (take > 0) depositBreakdown.push({ contractId: ct.id, kind: 'common', amount: take });
               }
             }
           }
@@ -4334,46 +4467,46 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           old.proofPhoto = (state.posForm && state.posForm.proofPhoto) ? state.posForm.proofPhoto : (old.proofPhoto || '');
           old.items = state.posCart.map(c => ({ ...c, total: c.qty * c.price }));
           old.total = total;
-          if ((old.depositDeducted || 0) > 0) {
-            const ctsOld = (state.data.contracts || []).filter(ct => ct.type === 'contract' && (ct.customer || '').trim().toLowerCase() === customer.toLowerCase());
-            let refOld = old.depositDeducted;
-            for (const ct of ctsOld) {
-              if (refOld <= 0) break;
-              const used = ct.commonDepositUsed || 0;
-              const giveBack = Math.min(used, refOld);
-              ct.commonDepositUsed = used - giveBack;
-              refOld -= giveBack;
-            }
+          if ((old.depositDeducted || 0) > 0 || (old.depositBreakdown && old.depositBreakdown.length > 0)) {
+            _refundOrderDeposits(old);
             old.depositDeducted = 0;
+            old.depositBreakdown = [];
           }
-          if (useCommonForAll) {
+          {
             const ctsEd = (state.data.contracts || []).filter(ct => ct.type === 'contract' && (ct.customer || '').trim().toLowerCase() === customer.toLowerCase());
-            let remEd = Math.max(0, total - paid);
             let dedEd = 0;
-            for (const ct of ctsEd) {
-              if (remEd <= 0) break;
-              const genAvail = (ct.commonDeposit || 0) - (ct.commonDepositUsed || 0);
-              if (genAvail > 0) {
-                const take = Math.min(genAvail, remEd);
-                ct.commonDepositUsed = (ct.commonDepositUsed || 0) + take;
-                remEd -= take;
-                dedEd += take;
+            const edBreakdown = [];
+            for (const c of state.posCart) {
+              let remItem = c.qty * c.price;
+              for (const ct of ctsEd) {
+                if (remItem <= 0) break;
+                const ctItem = (ct.items || []).find(it => (c.productId && it.productId === c.productId) || it.name === c.name);
+                if (ctItem && (ctItem.deposit || 0) > (ctItem.depositUsed || 0)) {
+                  const avail = ctItem.deposit - (ctItem.depositUsed || 0);
+                  const take = Math.min(avail, remItem);
+                  ctItem.depositUsed = (ctItem.depositUsed || 0) + take;
+                  remItem -= take;
+                  dedEd += take;
+                  if (take > 0) edBreakdown.push({ contractId: ct.id, kind: 'item', productId: ctItem.productId || '', productName: ctItem.name || c.name || '', amount: take });
+                }
+              }
+              if (remItem > 0) {
+                for (const ct of ctsEd) {
+                  if (remItem <= 0) break;
+                  const ctHasItem = (ct.items || []).some(it => (c.productId && it.productId === c.productId) || it.name === c.name);
+                  const genAvail = (ct.commonDeposit || 0) - (ct.commonDepositUsed || 0);
+                  if ((ctHasItem || useCommonForAll) && genAvail > 0) {
+                    const take = Math.min(genAvail, remItem);
+                    ct.commonDepositUsed = (ct.commonDepositUsed || 0) + take;
+                    remItem -= take;
+                    dedEd += take;
+                    if (take > 0) edBreakdown.push({ contractId: ct.id, kind: 'common', amount: take });
+                  }
+                }
               }
             }
             old.depositDeducted = dedEd;
-          } else if (false) {
-            const ctsEd = (state.data.contracts || []).filter(ct => ct.type === 'contract' && (ct.customer || '').trim().toLowerCase() === customer.toLowerCase());
-            let toRefund = old.depositDeducted || 0;
-            for (const ct of ctsEd) {
-              if (toRefund <= 0) break;
-              const used = ct.commonDepositUsed || 0;
-              if (used > 0) {
-                const giveBack = Math.min(used, toRefund);
-                ct.commonDepositUsed = used - giveBack;
-                toRefund -= giveBack;
-              }
-            }
-            old.depositDeducted = 0;
+            old.depositBreakdown = edBreakdown;
           }
           old.paid = Math.min(total, paid + (old.depositDeducted || 0));
           state.data.cashbook = (state.data.cashbook || []).filter(c => !(c.staff === 'Nội bộ' && c.note === `Đơn ${old.code}`) && !(c.type === 'in' && ((c.note && c.note.includes(old.code)) || (c.content && c.content.includes(old.code)))));
@@ -4404,6 +4537,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         items: finalOrderItems, total,
         paid: Math.min(total, paid + totalDepositDeducted),
         depositDeducted: totalDepositDeducted,
+        depositBreakdown: depositBreakdown,
         proofPhoto: (state.posForm && state.posForm.proofPhoto) ? state.posForm.proofPhoto : ''
       };
       if (freight > 0 && truckCenter !== 'Kho Vật Liệu') {
@@ -4418,8 +4552,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       state.data.sales.unshift(order);
       if (paid > 0) {
         state.data.cashbook.unshift({
-          id: 'c' + Date.now(), branch: state.posBranch, date: '2026-12-10', type: 'in',
-          staff: state.currentUser.name, content: `Thu tiền ${order.code} (${customer})`, amount: paid
+          id: 'c' + Date.now(), branch: state.posBranch, date: todayStr, type: 'in',
+          category: 'Thu tiền hàng', customer: customer,
+          staff: state.currentUser ? state.currentUser.name : 'Tuấn KA', content: `Thu tiền đơn ${order.code} - ${customer}`,
+          note: `Đơn ${order.code}`, amount: paid
         });
       }
       pushAppNotif({ type: 'sale', title: 'Đơn bán mới ' + order.code, body: `${customer} • ${fmtVND(total)}`, customer, branch: state.posBranch });
@@ -6110,14 +6246,62 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       showToast(`Đã nhân bản ${c.items.length} sản phẩm (theo giá thị trường hiện tại)!`);
     }
 
+    function _todayLocalIso() {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+    }
+
+    function _matchContractCodeInText(txt, code) {
+      if (!txt || !code) return false;
+      const esc = String(code).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp('(^|[^A-Za-z0-9-])' + esc + '($|[^A-Za-z0-9-])', 'i').test(String(txt));
+    }
+
+    function _getContractCashbookRecorded(contractCode, altCode) {
+      const codes = [contractCode, altCode].filter(Boolean);
+      if (codes.length === 0) return 0;
+      return (state.data.cashbook || []).filter(cb => {
+        if (!cb || cb.type !== 'in') return false;
+        const matchesCode = codes.some(cd => _matchContractCodeInText(cb.note, cd) || _matchContractCodeInText(cb.content, cd));
+        return matchesCode && (cb.category === 'Thu tiền cọc HĐ' || (cb.note && cb.note.includes('Hợp đồng ')) || (cb.content && cb.content.includes('cọc HĐ')));
+      }).reduce((s, cb) => s + (cb.amount || 0), 0);
+    }
+
+    function _createContractDepositReceipt(contractCode, customer, branch, amount, isSupplement) {
+      if (!(amount > 0)) return false;
+      if (!state.data.cashbook) state.data.cashbook = [];
+      state.data.cashbook.unshift({
+        id: 'cb' + Date.now() + (isSupplement ? 'ctu' : 'ct'),
+        type: 'in',
+        category: 'Thu tiền cọc HĐ',
+        branch: branch || 'hq',
+        date: _todayLocalIso(),
+        staff: 'Tuấn KA',
+        amount: amount,
+        customer: customer,
+        content: `${isSupplement ? 'Thu bổ sung cọc HĐ' : 'Thu tiền cọc HĐ'} ${contractCode} - ${customer}`,
+        receiver: customer,
+        note: `Hợp đồng ${contractCode}`
+      });
+      return true;
+    }
+
     function convertQuoteToContract(id) {
       const c = state.data.contracts.find(x => x.id === id);
       if (!c) return;
+      const oldCode = c.code || '';
       c.type = 'contract';
-      c.code = c.code.replace('BG-', 'HDG-');
+      c.code = oldCode.replace(/^BG-/i, 'HDG-');
       ensureCustomerExists(c.customer, c.address, c.custGroup, c.custPhone);
-      logAudit('Chốt Hợp đồng', `Chuyển báo giá thành ${c.code} (${c.customer})`);
-      saveData(); renderMain(); showToast(`Đã chốt thành Hợp đồng ${c.code} & lưu KH chính thức!`);
+      const totalDep = (c.items || []).reduce((s, it) => s + (it.deposit || 0), 0) + (c.commonDeposit || 0);
+      const recorded = _getContractCashbookRecorded(c.code, oldCode);
+      const delta = Math.max(0, totalDep - recorded);
+      const createdReceipt = delta > 0 ? _createContractDepositReceipt(c.code, c.customer, c.branch, delta, recorded > 0) : false;
+      logAudit('Chốt Hợp đồng', `Chuyển báo giá thành ${c.code} (${c.customer})${createdReceipt ? ' + Thu cọc ' + fmtVND(delta) + ' (Tuấn KA)' : ''}`);
+      saveData(); renderMain();
+      showToast(createdReceipt
+        ? `Đã chốt HĐ ${c.code} & tạo phiếu thu cọc ${fmtVND(delta)} cho Tuấn KA!`
+        : `Đã chốt thành Hợp đồng ${c.code} & lưu KH chính thức!`);
     }
 
     function openEditContractModal(id) {
@@ -6176,8 +6360,13 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (state.editingContractId) {
         const existing = state.data.contracts.find(x => x.id === state.editingContractId);
         if (existing) {
+          const oldType = existing.type;
+          const oldCode = existing.code;
           const oldDep = (existing.items || []).reduce((s, it) => s + (it.deposit || 0), 0) + (existing.commonDeposit || 0);
           existing.type = type;
+          if (oldType !== 'contract' && type === 'contract' && /^BG-/i.test(existing.code || '')) {
+            existing.code = existing.code.replace(/^BG-/i, 'HDG-');
+          }
           existing.branch = branch;
           existing.customer = customer;
           existing.address = address;
@@ -6187,47 +6376,33 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             return { ...vi, depositUsed: oldIt ? (oldIt.depositUsed || 0) : 0 };
           });
           const newDep = existing.items.reduce((s, it) => s + (it.deposit || 0), 0) + (commonDeposit || 0);
-          if (type === 'contract' && newDep > oldDep) {
-            if (!state.data.cashbook) state.data.cashbook = [];
-            state.data.cashbook.unshift({
-              id: 'cb' + Date.now() + 'ctu',
-              type: 'in',
-              category: 'Thu tiền cọc HĐ',
-              branch: branch || 'hq',
-              date: new Date().toISOString().slice(0, 10),
-              staff: 'Tuấn KA',
-              amount: newDep - oldDep,
-              content: `Thu bổ sung cọc HĐ ${existing.code} - ${customer}`,
-              receiver: customer,
-              note: `Hợp đồng ${existing.code}`
-            });
+          let createdCbAmt = 0;
+          if (type === 'contract' && newDep > 0) {
+            const recorded = _getContractCashbookRecorded(existing.code, oldCode);
+            const delta = oldType !== 'contract'
+              ? Math.max(0, newDep - recorded)
+              : (newDep > oldDep ? (newDep - oldDep) : (recorded === 0 ? newDep : 0));
+            if (delta > 0 && _createContractDepositReceipt(existing.code, customer, branch, delta, recorded > 0 && oldType === 'contract')) {
+              createdCbAmt = delta;
+            }
           }
           state.editingContractId = null;
           state.contractDraftItems = [];
           logAudit('Cập nhật ' + (type === 'contract' ? 'Hợp đồng' : 'Báo giá'), `${existing.code} cho ${customer}`);
-          saveData(); renderMain(); showToast(`Đã cập nhật ${existing.code}!`);
+          saveData(); renderMain();
+          showToast(createdCbAmt > 0
+            ? `Đã cập nhật ${existing.code} & ghi phiếu thu cọc ${fmtVND(createdCbAmt)} cho Tuấn KA!`
+            : `Đã cập nhật ${existing.code}!`);
           return;
         }
       }
       const code = (type === 'contract' ? 'HDG-' : 'BG-') + String(state.data.contracts.length + 1).padStart(3, '0');
       state.data.contracts.unshift({
-        id: 'ct' + Date.now(), code, type, branch, date: new Date().toISOString().slice(0, 10), customer, address, commonDeposit, items: validItems
+        id: 'ct' + Date.now(), code, type, branch, date: _todayLocalIso(), customer, address, commonDeposit, items: validItems
       });
       const totalDepNew = validItems.reduce((s, it) => s + (it.deposit || 0), 0) + (commonDeposit || 0);
       if (type === 'contract' && totalDepNew > 0) {
-        if (!state.data.cashbook) state.data.cashbook = [];
-        state.data.cashbook.unshift({
-          id: 'cb' + Date.now() + 'ct',
-          type: 'in',
-          category: 'Thu tiền cọc HĐ',
-          branch: branch || 'hq',
-          date: new Date().toISOString().slice(0, 10),
-          staff: 'Tuấn KA',
-          amount: totalDepNew,
-          content: `Thu tiền cọc HĐ ${code} - ${customer}`,
-          receiver: customer,
-          note: `Hợp đồng ${code}`
-        });
+        _createContractDepositReceipt(code, customer, branch, totalDepNew, false);
       }
       state.contractDraftItems = [];
       logAudit('Tạo ' + (type === 'contract' ? 'Hợp đồng' : 'Báo giá'), `${code} cho ${customer} (${validItems.length} SP)`);
@@ -9966,7 +10141,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     const SYNC_KEYS = ['products','customers','customerGroups','suppliers','sales','purchases','purchaseReturns','contracts','cashbook','employees','empAttendance','users','notifications','auditLogs','ovCustFreightRate','lockedMonths'];
     const MERGE_ARRAY_KEYS = new Set(['sales','purchases','purchaseReturns','cashbook','customers','products','suppliers','notifications','auditLogs']);
     let _sb = null, _syncTimer = null, _retryTimer = null, _lastHashes = {}, _lastUpdatedAt = {}, _cloudCounts = {};
-    let _isApplyingRemote = false, _cloudLoaded = false, _syncInFlight = false;
+    let _isApplyingRemote = false, _cloudLoaded = false, _hasCloudDataApplied = false, _syncInFlight = false;
+    let _sbAuthBound = false, _cloudEventsBound = false, _rtChannel = null;
 
     function _setCloudStatus(txt, color) {
       const el = document.getElementById('user-role-label');
@@ -9976,8 +10152,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     function _cacheLocalSafe() {
       _idbSaveState(state.data);
       try {
-        const totalItems = (state.data.sales || []).length + (state.data.purchases || []).length + (state.data.cashbook || []).length;
-        if (totalItems < 2500) localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
       } catch (e) {}
     }
 
@@ -10070,11 +10245,42 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       }
     }
 
+    async function _ensureValidSupabaseSession() {
+      if (!_sb || !_sb.auth) return null;
+      try {
+        const sessRes = await _sb.auth.getSession();
+        let sess = sessRes && sessRes.data ? sessRes.data.session : null;
+        if (sess && sess.expires_at && (sess.expires_at * 1000 - Date.now()) < 180000) {
+          const ref = await _sb.auth.refreshSession();
+          if (ref && ref.data && ref.data.session) sess = ref.data.session;
+        }
+        if (sess) state.sbSession = sess;
+        return sess;
+      } catch (e) {
+        return state.sbSession || null;
+      }
+    }
+
     async function pullUpdatedCloudKeys() {
       if (!_sb || !_cloudLoaded || _syncInFlight) return;
       try {
+        const sess = await _ensureValidSupabaseSession();
         const { data: metas, error } = await _sb.from('app_store').select('key, updated_at');
-        if (error || !metas) return;
+        if (error) {
+          const msg = String(error.message || error.code || '');
+          if (error.code === '42501' || /permission|rls|jwt|unauthorized|401|403/i.test(msg)) {
+            state._sbRlsActive = true;
+            _setCloudStatus('🔒 Phiên đồng bộ hết hạn — Cần đăng nhập lại', '#fde68a');
+          }
+          return;
+        }
+        if (!metas || metas.length === 0) {
+          if (!sess && _dataRecordCount(state.data) > 5) {
+            state._sbRlsActive = true;
+            _setCloudStatus('🔒 Cần đăng nhập lại để tiếp tục đồng bộ', '#fde68a');
+          }
+          return;
+        }
         const staleKeys = [];
         for (const m of metas) {
           if (!SYNC_KEYS.includes(m.key)) continue;
@@ -10110,15 +10316,66 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       } catch (e) {}
     }
 
+    function _subscribeRealtimeChannel() {
+      if (!_sb) return;
+      try {
+        if (_rtChannel) _sb.removeChannel(_rtChannel);
+      } catch (e) {}
+      _rtChannel = _sb.channel('app_store_changes')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'app_store' }, payload => {
+          const row = payload.new;
+          if (!row || !SYNC_KEYS.includes(row.key)) return;
+          const localRaw = state.data[row.key] !== undefined ? JSON.stringify(state.data[row.key]) : '';
+          if (_lastHashes[row.key] && _lastHashes[row.key] !== localRaw) return;
+          const raw = JSON.stringify(row.data);
+          if (_lastHashes[row.key] === raw) return;
+          _isApplyingRemote = true;
+          _lastHashes[row.key] = raw;
+          if (row.updated_at) _lastUpdatedAt[row.key] = row.updated_at;
+          if (Array.isArray(row.data)) _cloudCounts[row.key] = row.data.length;
+          state.data[row.key] = row.data;
+          _cacheLocalSafe();
+          _isApplyingRemote = false;
+          if (typeof updateNotifBadge === 'function') updateNotifBadge();
+          const active = document.activeElement;
+          const isTyping = active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName);
+          if (state.currentUser && !isTyping && typeof renderMain === 'function') {
+            renderMain();
+          }
+        })
+        .subscribe();
+    }
+
     async function initCloudSync() {
       if (!window.supabase || !window.supabase.createClient) return;
       try {
-        _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        if (!_sb) _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        if (!_sbAuthBound && _sb.auth && typeof _sb.auth.onAuthStateChange === 'function') {
+          _sbAuthBound = true;
+          _sb.auth.onAuthStateChange((event, session) => {
+            if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') {
+              state.sbSession = session;
+              state._sbRlsActive = false;
+              if (!_hasCloudDataApplied && !state._explicitLoggedOut) {
+                setTimeout(initCloudSync, 150);
+              } else if (_cloudLoaded) {
+                pullUpdatedCloudKeys();
+              }
+            } else if (event === 'SIGNED_OUT') {
+              state.sbSession = null;
+              if (!state._explicitLoggedOut) {
+                state._sbRlsActive = true;
+                _setCloudStatus('🔒 Phiên máy chủ đã hết hạn — Hãy đăng nhập lại', '#fde68a');
+              }
+            }
+          });
+        }
+
+        let activeSession = null;
         try {
-          const sessRes = await _sb.auth.getSession();
-          if (sessRes && sessRes.data && sessRes.data.session && !state._explicitLoggedOut) {
-            state.sbSession = sessRes.data.session;
-            const { data: prof } = await _sb.from('user_profiles').select('*').eq('user_id', sessRes.data.session.user.id).maybeSingle();
+          activeSession = await _ensureValidSupabaseSession();
+          if (activeSession && !state._explicitLoggedOut) {
+            const { data: prof } = await _sb.from('user_profiles').select('*').eq('user_id', activeSession.user.id).maybeSingle();
             if (prof) {
               const authUser = {
                 id: prof.user_id,
@@ -10140,14 +10397,17 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                   state.data.cashbook = portalData.cashbook || [];
                   state.data.contracts = portalData.contracts || [];
                 }
-                _completeUserSignIn(authUser, true);
+                _hasCloudDataApplied = true;
+                _cloudLoaded = true;
+                _completeUserSignIn(authUser, true, false);
                 return;
               } else if (!state.currentUser) {
-                _completeUserSignIn(authUser, true);
+                _completeUserSignIn(authUser, true, false);
               }
             }
           }
         } catch (e) {}
+
         _setCloudStatus('☁ Đang tải dữ liệu...', '#fef08a');
         const { data, error } = await _sb.from('app_store').select('key, data, updated_at');
         if (error) {
@@ -10174,7 +10434,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           });
           _cacheLocalSafe();
           _isApplyingRemote = false;
+          _hasCloudDataApplied = true;
           _cloudLoaded = true;
+          state._sbRlsActive = false;
           if (state.currentUser) {
             if (typeof renderNavs === 'function') renderNavs();
             if (typeof renderMain === 'function') renderMain();
@@ -10182,52 +10444,57 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           }
           _setCloudStatus('☁ Đã đồng bộ đám mây', '#bbf7d0');
         } else {
+          // Khi RLS bật mà chưa có session hợp lệ, Supabase SELECT trả về [] -> KHÔNG ghi đè cache hay push!
+          const cachedIdb = await _idbLoadState();
+          if (cachedIdb && _dataRecordCount(cachedIdb) > _dataRecordCount(state.data)) {
+            state.data = cachedIdb;
+            if (!state.currentUser && typeof restoreSavedSessionOnBoot === 'function') restoreSavedSessionOnBoot();
+            if (state.currentUser && typeof renderMain === 'function') renderMain();
+          }
+          if (!activeSession) {
+            state._sbRlsActive = true;
+            _cloudLoaded = false;
+            _setCloudStatus('🔒 Phiên đồng bộ hết hạn — Cần đăng nhập lại', '#fde68a');
+            return;
+          }
+          if (_dataRecordCount(state.data) <= 5) {
+            _cloudLoaded = false;
+            _setCloudStatus('⚠ Không có dữ liệu đám mây — Giữ nguyên dữ liệu hiện tại', '#fde68a');
+            return;
+          }
           _cloudLoaded = true;
           await pushChangedKeysToCloud(true);
         }
 
         // Lắng nghe cập nhật thời gian thực từ các máy khác (cho các bảng nhỏ < 1MB)
-        _sb.channel('app_store_changes')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'app_store' }, payload => {
-            const row = payload.new;
-            if (!row || !SYNC_KEYS.includes(row.key)) return;
-            const localRaw = state.data[row.key] !== undefined ? JSON.stringify(state.data[row.key]) : '';
-            if (_lastHashes[row.key] && _lastHashes[row.key] !== localRaw) return;
-            const raw = JSON.stringify(row.data);
-            if (_lastHashes[row.key] === raw) return;
-            _isApplyingRemote = true;
-            _lastHashes[row.key] = raw;
-            if (row.updated_at) _lastUpdatedAt[row.key] = row.updated_at;
-            if (Array.isArray(row.data)) _cloudCounts[row.key] = row.data.length;
-            state.data[row.key] = row.data;
-            _cacheLocalSafe();
-            _isApplyingRemote = false;
-            if (typeof updateNotifBadge === 'function') updateNotifBadge();
-            const active = document.activeElement;
-            const isTyping = active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName);
-            if (state.currentUser && !isTyping && typeof renderMain === 'function') {
-              renderMain();
-            }
-          })
-          .subscribe();
+        _subscribeRealtimeChannel();
 
         // Kiểm tra đồng bộ định kỳ & khi quay lại tab (bù cho payload >1MB như sales/purchases mà Realtime bỏ qua)
-        setInterval(pullUpdatedCloudKeys, 25000);
-        window.addEventListener('focus', pullUpdatedCloudKeys);
-        document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'hidden') {
+        if (!_cloudEventsBound) {
+          _cloudEventsBound = true;
+          setInterval(pullUpdatedCloudKeys, 25000);
+          window.addEventListener('focus', pullUpdatedCloudKeys);
+          document.addEventListener('visibilitychange', async () => {
+            if (document.visibilityState === 'hidden') {
+              clearTimeout(_syncTimer);
+              _idbSaveState(state.data);
+              pushChangedKeysToCloud(false);
+            } else if (document.visibilityState === 'visible') {
+              await _ensureValidSupabaseSession();
+              if (!_hasCloudDataApplied) {
+                initCloudSync();
+              } else {
+                pullUpdatedCloudKeys();
+                _subscribeRealtimeChannel();
+              }
+            }
+          });
+          window.addEventListener('pagehide', () => {
             clearTimeout(_syncTimer);
             _idbSaveState(state.data);
             pushChangedKeysToCloud(false);
-          } else if (document.visibilityState === 'visible') {
-            pullUpdatedCloudKeys();
-          }
-        });
-        window.addEventListener('pagehide', () => {
-          clearTimeout(_syncTimer);
-          _idbSaveState(state.data);
-          pushChangedKeysToCloud(false);
-        });
+          });
+        }
       } catch (e) {
         console.warn('Cloud sync init failed:', e);
       }
