@@ -962,6 +962,44 @@
       return !!(p.noStock || cat === 'chuyển tải' || /chuyển tải/i.test(nm));
     }
 
+    function getPartnerAvgImportPrice(prod, supplierName) {
+      if (!prod) return 0;
+      const noSt = isNoStockProduct(prod);
+      if (supplierName && supplierName !== 'Kho công ty') {
+        const supLow = supplierName.trim().toLowerCase();
+        const nmLow = (prod.name || '').trim().toLowerCase();
+        let sumVal = 0, sumQty = 0;
+        (state.data.purchases || []).forEach(po => {
+          if (po.type === 'return' || (po.supplier || '').trim().toLowerCase() !== supLow) return;
+          (po.items || []).forEach(it => {
+            if ((it.productId && it.productId === prod.id) || (it.name || '').trim().toLowerCase() === nmLow) {
+              const q = Number(it.qty) || 0;
+              const pr = Number(it.price) || 0;
+              if (q > 0 && pr > 0 && !(noSt && pr > 300000)) {
+                sumVal += q * pr;
+                sumQty += q;
+              }
+            }
+          });
+        });
+        if (sumQty > 0) return Math.round(sumVal / sumQty);
+        const sp = (prod.supplierPrices || []).find(x => (x.supplier || '').trim().toLowerCase() === supLow);
+        if (sp && (Number(sp.price) || 0) > 0 && !(noSt && Number(sp.price) > 300000)) return Number(sp.price);
+      }
+      return prod.cost || 0;
+    }
+
+    function getEffectiveItemCost(it, prod) {
+      const c = Number(it && it.cost) || 0;
+      if (c > 0) return c;
+      const p = prod || (state.data.products || []).find(x => x.id === (it && it.productId) || x.name === (it && it.name));
+      if (!p) return 0;
+      if (it && it.supplier && it.supplier !== 'Kho công ty') {
+        return getPartnerAvgImportPrice(p, it.supplier);
+      }
+      return p.cost || 0;
+    }
+
     // 1. TỔNG QUAN
     function renderOverview(el) {
       const u = state.currentUser;
@@ -992,14 +1030,14 @@
           return;
         }
         (s.items || []).forEach(it => {
-          const prod = (state.data.products || []).find(p => p.id === it.productId);
+          const prod = (state.data.products || []).find(p => p.id === it.productId || p.name === it.name);
           const qty = it.qty || 0;
           const sqty = it.supQty !== undefined ? it.supQty : qty;
           const unitPrice = (it.price || 0) > 0 ? it.price : (prod ? (prod.retail || 0) : 0);
-          const unitCost = (it.cost || 0) > 0 ? it.cost : (prod ? (prod.cost || 0) : 0);
+          const unitCostEst = getEffectiveItemCost(it, prod);
           totalRevEst += sign * qty * unitPrice;
           totalCost += sign * sqty * (it.cost || 0);
-          totalCostEst += sign * sqty * unitCost;
+          totalCostEst += sign * sqty * unitCostEst;
         });
       });
 
@@ -1056,7 +1094,8 @@
           const isChuyenTai = /chuyển tải/i.test(it.name || '');
           const isFreshConcrete = /bê tông\s*m\d+|bơm\s*(tĩnh|cần)/i.test(it.name || '');
           const itemRev = sign * (it.qty || 0) * (it.price || 0);
-          const itemCost = sign * (it.supQty !== undefined ? it.supQty : (it.qty || 0)) * (it.cost || 0);
+          const effUnitCost = (isChuyenTai && tc) ? 0 : getEffectiveItemCost(it, prod);
+          const itemCost = sign * (it.supQty !== undefined ? it.supQty : (it.qty || 0)) * effUnitCost;
           if (s.isReturn && it.returnFromTruck && fleetMap[it.returnFromTruck]) {
             fleetMap[it.returnFromTruck].rev += itemRev;
             fleetMap[it.returnFromTruck].exp += itemCost;
@@ -2336,8 +2375,8 @@
               </div>
             </div>
             </div>
-            <div id="pos-cart-section" class="card" style="padding:0; overflow:hidden;">
-                <div style="border:1px solid var(--border); border-radius:8px; background:#f8fafc; overflow:hidden;">
+            <div id="pos-cart-section" class="card" style="padding:0; overflow:visible;">
+                <div style="border:1px solid var(--border); border-radius:8px; background:#f8fafc; overflow:visible;">
                   <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:#f1f5f9; border-bottom:1px solid #e2e8f0; gap:6px; flex-wrap:wrap;">
                     <span style="font-size:12px; font-weight:700; color:#0f172a;">Danh sách hàng (${state.posCart.length} mã) • <span id="pos-cart-head-total" style="color:var(--accent)">${fmtVND(subtotal)}</span></span>
                     <div style="display:flex; gap:6px; align-items:center;">
@@ -2347,7 +2386,7 @@
                   </div>
                   <div style="position:relative; padding:8px 10px; background:#ffffff; border-bottom:1px solid #e2e8f0;">
                     <input id="pos-smart-prod-input" class="input" style="width:100%; height:34px; font-size:13px;" value="${state.posProdSearch || ''}" oninput="onSmartProdInput('pos', this.value)" onfocus="onSmartProdInput('pos', this.value, true)" onkeydown="onSmartProdKeydown(event, 'pos')" placeholder="+ Gõ tên hàng hóa để thêm nhanh (VD: xi, cat, thep 10, be tong)..." autocomplete="off" />
-                    <div id="pos-smart-prod-dd" style="display:none; position:absolute; left:10px; right:10px; top:44px; z-index:40; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px rgba(15,23,42,0.16); max-height:260px; overflow-y:auto;"></div>
+                    <div id="pos-smart-prod-dd" style="display:none; position:absolute; left:10px; right:10px; top:44px; z-index:40; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px rgba(15,23,42,0.16); max-height:340px; overflow-y:auto;"></div>
                   </div>
                   <div style="${state.posCartExpanded ? '' : 'max-height:68vh; overflow-y:auto;'} padding:0 10px;">
                   ${state.posCart.length === 0 ? '<div style="text-align:center;color:var(--muted);font-size:13px;padding:14px 0;">Giỏ hàng trống</div>' :
@@ -2419,38 +2458,16 @@
                               <div id="pos-row-total-${i}" style="font-weight:700; color:var(--blue); font-size:12.5px;">${fmtVND(c.qty * c.price)}</div>
                             </div>
                           </div>
-                          ${c.supplier && c.supplier !== 'Kho công ty' ? (() => {
-                            const supHistPrices = [];
-                            const seenPr = new Set();
-                            const supLow = c.supplier.trim().toLowerCase();
-                            const nmLow = (c.name || '').trim().toLowerCase();
-                            (state.data.purchases || []).forEach(po => {
-                              if (po.type === 'return' || (po.supplier || '').trim().toLowerCase() !== supLow) return;
-                              (po.items || []).forEach(it => {
-                                if ((it.productId && it.productId === c.productId) || (it.name || '').trim().toLowerCase() === nmLow) {
-                                  const pr = Number(it.price) || 0;
-                                  if (pr > 0 && !seenPr.has(pr)) { seenPr.add(pr); supHistPrices.push(pr); }
-                                }
-                              });
-                            });
-                            const sp = spList.find(s => (s.supplier || '').trim().toLowerCase() === supLow);
-                            if (sp && (Number(sp.price) || 0) > 0 && !seenPr.has(Number(sp.price))) supHistPrices.push(Number(sp.price));
-                            return `
-                              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:6px; padding:5px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; font-size:11px; color:#92400e;">
-                                <div style="display:flex; align-items:center; gap:5px;">
-                                  <span>SL nhập <b>${c.supplier}</b>:</span>
-                                  <input id="pos-supqty-${i}" type="text" inputmode="decimal" class="input" style="width:60px; height:24px; padding:0 4px; font-size:11.5px; text-align:center;" value="${(c.supQty !== undefined ? c.supQty : c.qty) ? new Intl.NumberFormat('vi-VN').format(c.supQty !== undefined ? c.supQty : c.qty) : '0'}" oninput="state.posCart[${i}].supQty=formatQtyEl(this);" />
-                                  <span>${c.unit || ''}</span>
-                                </div>
-                                <div style="display:flex; align-items:center; gap:4px;">
-                                  <span style="font-weight:600;">Giá nhập ĐT:</span>
-                                  <input type="text" inputmode="numeric" list="pos-cost-list-${i}" class="input" style="width:100px; height:24px; padding:0 6px; font-size:11.5px; text-align:right; font-weight:700;" value="${c.cost ? new Intl.NumberFormat('vi-VN').format(c.cost) : ''}" placeholder="Chờ chốt giá" oninput="onPosCartCost(${i}, this)" />
-                                  <datalist id="pos-cost-list-${i}">${supHistPrices.map(pr => `<option value="${new Intl.NumberFormat('vi-VN').format(pr)}"></option>`).join('')}</datalist>
-                                  <span>₫/${c.unit || ''}</span>
-                                </div>
+                          ${c.supplier && c.supplier !== 'Kho công ty' ? `
+                            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-top:6px; padding:4px 8px; background:#fffbeb; border:1px solid #fde68a; border-radius:6px; font-size:11px; color:#92400e;">
+                              <div style="display:flex; align-items:center; gap:5px;">
+                                <span>SL nhập <b>${c.supplier}</b>:</span>
+                                <input id="pos-supqty-${i}" type="text" inputmode="decimal" class="input" style="width:60px; height:24px; padding:0 4px; font-size:11.5px; text-align:center;" value="${(c.supQty !== undefined ? c.supQty : c.qty) ? new Intl.NumberFormat('vi-VN').format(c.supQty !== undefined ? c.supQty : c.qty) : '0'}" oninput="state.posCart[${i}].supQty=formatQtyEl(this);" />
+                                <span>${c.unit || ''}</span>
                               </div>
-                            `;
-                          })() : `
+                              <span style="font-size:10.5px; color:#b45309;">⏳ Tự tạo phiếu nhập chờ KT chốt giá</span>
+                            </div>
+                          ` : `
                             <div style="display:flex; align-items:center; gap:6px; margin-top:5px; padding:3px 8px; background:#f1f5f9; border-radius:6px; font-size:11px; color:#475569;">
                               <span>SL trừ kho Cty:</span>
                               <input id="pos-supqty-${i}" type="text" inputmode="decimal" class="input" style="width:60px; height:22px; padding:0 4px; font-size:11px; text-align:center;" value="${(c.supQty !== undefined ? c.supQty : c.qty) ? new Intl.NumberFormat('vi-VN').format(c.supQty !== undefined ? c.supQty : c.qty) : '0'}" oninput="state.posCart[${i}].supQty=formatQtyEl(this);" />
@@ -2637,6 +2654,7 @@
           const p = state.data.products.find(pr => pr.id === it.productId);
           if (p && !isNoStockProduct(p)) { if (s.branch === 'cn') p.stockCN += it.qty; else p.stockHQ += it.qty; }
         });
+        state.data.purchases = (state.data.purchases || []).filter(po => !(po.linkedSaleId === s.id && (po.paid || 0) === 0));
         state.data.sales.splice(idx, 1);
         logAudit('Hủy đơn bán', `${s.code} - ${s.customer} (Hoàn kho)`);
         saveData(); renderMain(); showToast(`Đã hủy đơn ${s.code} & hoàn tồn kho!`);
@@ -2849,7 +2867,7 @@
       if (supplierName === 'Kho công ty') {
         item.cost = p ? (p.cost || 0) : 0;
       } else {
-        item.cost = p ? getPartnerImportPrice(p, supplierName) : 0;
+        item.cost = 0; // Chờ kế toán bổ sung giá chốt bên Mua hàng
       }
       renderMain();
     }
@@ -2952,8 +2970,11 @@
 
       const useCommonForAll = document.getElementById('pos-use-common-dep') ? document.getElementById('pos-use-common-dep').checked : false;
       let totalDepositDeducted = 0;
+      const newOrderId = state.editingSaleId || ('s' + Date.now());
+      const newOrderCode = state.editingSaleId ? ((state.data.sales.find(x => x.id === state.editingSaleId) || {}).code || 'HD') : ('HD-' + String(state.data.sales.length + 1).padStart(3, '0'));
       const truckPreCheck = document.getElementById('pos-truck') ? document.getElementById('pos-truck').value.trim() : '';
       const isFleetTruckPos = ['Xe Nâng', 'Xe Ba Bánh', 'Xe 08426', 'Xe 29690', 'Xe 08410', 'Máy Xúc CT'].some(f => truckPreCheck.includes(f));
+      const directBySup = {};
       state.posCart.forEach(c => {
         const p = state.data.products.find(x => x.id === c.productId);
         if (isNoStockProduct(p) && isFleetTruckPos && (!c.supplier || c.supplier === 'Kho công ty')) {
@@ -2965,17 +2986,11 @@
             if (state.posBranch === 'hq') p.stockHQ = Math.max(0, p.stockHQ - wqty);
             else p.stockCN = Math.max(0, p.stockCN - wqty);
           }
-        } else if (!state.editingSaleId) {
+        } else {
+          if (!state.editingSaleId) c.cost = 0; // Chờ kế toán chốt giá bên Mua hàng
           const sqty = c.supQty !== undefined ? c.supQty : c.qty;
-          const pTotal = sqty * (c.cost || 0);
-          const pCode = generateUniqueCode('PN', state.data.purchases);
-          state.data.purchases.unshift({
-            id: 'pn' + Date.now() + Math.random(), code: pCode,
-            date: new Date().toISOString().slice(0, 10), branch: state.posBranch,
-            supplier: c.supplier,
-            items: [{ productId: c.productId, name: c.name, unit: c.unit, qty: sqty, price: c.cost || 0 }],
-            total: pTotal, paid: 0
-          });
+          if (!directBySup[c.supplier]) directBySup[c.supplier] = [];
+          directBySup[c.supplier].push({ productId: c.productId, name: c.name, unit: c.unit, qty: sqty, price: 0 });
         }
         if (!state.editingSaleId) {
           const itemTotal = c.qty * c.price;
@@ -3043,6 +3058,24 @@
               if (p && !isNoStockProduct(p)) { if (old.branch === 'hq') p.stockHQ += it.qty; else p.stockCN += it.qty; }
             }
           });
+          // Đồng bộ lại phiếu nhập tự động (chỉ ghi đè các phiếu chưa thanh toán và chưa chốt giá)
+          const lockedSups = new Set();
+          state.data.purchases = (state.data.purchases || []).filter(po => {
+            if (po.linkedSaleId !== old.id) return true;
+            const isLocked = (po.paid || 0) > 0 || (po.items || []).some(it => (it.price || 0) > 0);
+            if (isLocked) { lockedSups.add(po.supplier); return true; }
+            return false;
+          });
+          Object.entries(directBySup).forEach(([sup, items]) => {
+            if (lockedSups.has(sup)) return;
+            const pCode = generateUniqueCode('PN', state.data.purchases);
+            state.data.purchases.unshift({
+              id: 'pn' + Date.now() + Math.random(), code: pCode,
+              date: old.date || todayStr, branch: state.posBranch, supplier: sup,
+              items, total: 0, paid: 0, linkedSaleId: old.id, linkedSaleCode: old.code,
+              note: `Tự động từ đơn bán ${old.code} (Chờ KT chốt giá)`
+            });
+          });
           old.branch = state.posBranch; old.customer = customer; old.address = address;
           old.batch = batch; old.truck = truck;
           old.freight = freight; old.loading = loading; old.loader = loader; old.extDriver = extDriver; old.extDriverName = extDriverName;
@@ -3101,8 +3134,18 @@
           return;
         }
       }
+      // Tạo phiếu nhập tự động (0 đ — Chờ KT chốt giá) cho từng NCC giao thẳng
+      Object.entries(directBySup).forEach(([sup, items]) => {
+        const pCode = generateUniqueCode('PN', state.data.purchases);
+        state.data.purchases.unshift({
+          id: 'pn' + Date.now() + Math.random(), code: pCode,
+          date: todayStr, branch: state.posBranch, supplier: sup,
+          items, total: 0, paid: 0, linkedSaleId: newOrderId, linkedSaleCode: newOrderCode,
+          note: `Tự động từ đơn bán ${newOrderCode} (Chờ KT chốt giá)`
+        });
+      });
       const order = {
-        id: 's' + Date.now(), code: 'HD-' + String(state.data.sales.length + 1).padStart(3, '0'),
+        id: newOrderId, code: newOrderCode,
         batch, truck, freight, loading, loader, extDriver, extDriverName,
         branch: state.posBranch, date: todayStr, customer, address,
         items: finalOrderItems, total,
@@ -5833,7 +5876,7 @@
                   </div>
                   <div style="position:relative; margin-bottom:10px;">
                     <input id="imp-smart-prod-input" class="input" style="width:100%; height:34px; font-size:13px;" value="${state.impProdSearch || ''}" oninput="onSmartProdInput('imp', this.value)" onfocus="onSmartProdInput('imp', this.value, true)" onkeydown="onSmartProdKeydown(event, 'imp')" placeholder="+ Gõ tên hàng hóa để thêm nhanh vào phiếu nhập (VD: xi, cat, thep 10)..." autocomplete="off" />
-                    <div id="imp-smart-prod-dd" style="display:none; position:absolute; left:0; right:0; top:36px; z-index:40; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px rgba(15,23,42,0.16); max-height:260px; overflow-y:auto;"></div>
+                    <div id="imp-smart-prod-dd" style="display:none; position:absolute; left:0; right:0; top:36px; z-index:40; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px rgba(15,23,42,0.16); max-height:340px; overflow-y:auto;"></div>
                   </div>
                   <div style="max-height:58vh; overflow-y:auto; margin-bottom:12px;">
                     ${state.impDraft.length === 0 ? '<div style="text-align:center;padding:18px;color:var(--muted);font-size:13px;border:1px dashed #cbd5e1;border-radius:8px;">Gõ tên hàng hóa ở ô phía trên để thêm</div>' : state.impDraft.map((r, i) => {
@@ -6306,8 +6349,23 @@
           if (old) {
             old.branch = branch; old.supplier = supplier; old.items = valid; old.total = total; old.paid = paid;
             old.transporter = transporter; old.freight = freight; old.freightPaid = freightPaid; old.loader = loader; old.loading = loading;
+            if (old.linkedSaleId) {
+              const linkedSale = (state.data.sales || []).find(s => s.id === old.linkedSaleId);
+              if (linkedSale && Array.isArray(linkedSale.items)) {
+                valid.forEach(r => {
+                  if ((Number(r.price) || 0) <= 0) return;
+                  const rNm = (r.name || '').trim().toLowerCase();
+                  linkedSale.items.forEach(sit => {
+                    if ((sit.supplier || '').trim().toLowerCase() !== supplier.trim().toLowerCase()) return;
+                    if ((r.productId && sit.productId === r.productId) || (sit.name || '').trim().toLowerCase() === rNm) {
+                      sit.cost = r.price;
+                    }
+                  });
+                });
+              }
+            }
             logAudit('Cập nhật phiếu nhập', `${old.code} - ${supplier} (${fmtVND(total)})`);
-            showToast(`Đã cập nhật phiếu nhập ${old.code}!`);
+            showToast(`Đã cập nhật phiếu nhập ${old.code}${old.linkedSaleCode ? ' & đồng bộ giá vốn đơn ' + old.linkedSaleCode : ''}!`);
           }
           state.editingPurchaseId = null;
         } else {
