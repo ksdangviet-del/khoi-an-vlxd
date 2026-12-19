@@ -3448,7 +3448,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             <div class="card" style="padding:12px 16px;">
               <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
                 <div style="display:flex; flex-wrap:wrap; gap:8px; flex:1 1 260px; width:100%;">
-                  <input class="input" style="flex:1 1 200px; min-width:180px;" value="${state.saleHistSearch || ''}" oninput="state.saleHistSearch=this.value;renderMain()" placeholder="Tìm mã đơn, KH, ngày..." />
+                  <input id="sale-hist-search-input" class="input" style="flex:1 1 200px; min-width:180px;" value="${state.saleHistSearch || ''}" oninput="state.saleHistSearch=this.value;renderKeepFocus('sale-hist-search-input')" placeholder="Tìm mã đơn, KH, ngày..." />
                   <select class="select" style="width:auto;" onchange="state.saleCustFilter=this.value;renderMain()">
                     <option value="">Tất cả khách hàng</option>
                     ${Array.from(new Set(salesList.map(s => s.customer))).map(cn => `<option value="${cn}" ${state.saleCustFilter===cn?'selected':''}>${cn}</option>`).join('')}
@@ -9083,21 +9083,25 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       const targetNames = new Set(targetCusts.map(c => c.name.toLowerCase()));
 
       const gm = state.globalMonth || 'all';
+      const gmPad = gm === 'all' ? 'all' : String(gm).padStart(2, '0');
       const gy = state.globalYear || 'all';
       const pFrom = state.portalFrom || '';
       const pTo = state.portalTo || '';
-
-      const allSales = (state.data.sales || []).filter(s => {
-        if (!s.customer || !targetNames.has(s.customer.toLowerCase())) return false;
-        const d = s.date || '';
-        if (gy !== 'all' && !d.startsWith(gy)) return false;
-        if (gm !== 'all' && d.slice(5, 7) !== gm) return false;
+      const matchPortalDate = (dStr) => {
+        const d = dStr || '';
+        if (gy !== 'all' && !d.startsWith(String(gy))) return false;
+        if (gmPad !== 'all' && d.slice(5, 7) !== gmPad) return false;
         if (pFrom && d < pFrom) return false;
         if (pTo && d > pTo) return false;
         return true;
+      };
+
+      const allSales = (state.data.sales || []).filter(s => {
+        if (!s.customer || !targetNames.has(s.customer.toLowerCase())) return false;
+        return matchPortalDate(s.date);
       });
-      const cashIn = (state.data.cashbook || []).filter(c => c.type === 'in' && c.customer && targetNames.has(c.customer.toLowerCase()));
-      const deposits = (state.data.contracts || []).filter(ct => ct.customer && targetNames.has(ct.customer.toLowerCase()));
+      const cashIn = (state.data.cashbook || []).filter(c => c.type === 'in' && c.customer && targetNames.has(c.customer.toLowerCase()) && matchPortalDate(c.date));
+      const deposits = (state.data.contracts || []).filter(ct => ct.customer && targetNames.has(ct.customer.toLowerCase()) && matchPortalDate(ct.date));
 
       const totalBought = allSales.reduce((s, o) => s + (o.total || 0), 0);
       const totalPaidOrders = allSales.reduce((s, o) => s + (o.paid || 0), 0);
