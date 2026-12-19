@@ -974,7 +974,7 @@
       }
       let sub = 'Chiết khấu, Nộp phạt & Khác';
       if (/lãi|vay/i.test(txt)) sub = 'Đóng lãi vay / Cá nhân';
-      else if (/cước|bốc xếp|vận chuyển|thuê xe/i.test(content)) sub = 'Cước xe & Bốc xếp';
+      else if (/cước|bốc xếp|bốc xi|bốc hàng|bốc vác|bốc dỡ|hạ hàng|vận chuyển|thuê xe/i.test(content)) sub = 'Cước xe & Bốc xếp';
       else if (/điện|nước|văn phòng|liên hoan|tiếp khách|mạng|internet|điện thoại/i.test(content)) sub = 'Văn phòng, Điện nước & Tiếp khách';
       return { group: 'Văn phòng, Lãi & Khác', sub };
     }
@@ -1339,11 +1339,62 @@
                   `;
                 }).join('')}
               </div>
-              <div onclick="openCostDetailModal('Dòng tiền ngoài chi phí KD')" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:7px 10px; border-radius:8px; background:#f1f5f9; border:1px solid #cbd5e1; font-size:11.5px; cursor:pointer;" title="Các khoản chi dòng tiền không trừ vào lợi nhuận (Trả gốc vay, Ứng lãi xe, Trả nợ NCC...)">
+              <div onclick="openCostDetailModal('Dòng tiền ngoài chi phí KD')" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:7px 10px; border-radius:8px; background:#f1f5f9; border:1px solid #cbd5e1; font-size:11.5px; cursor:pointer; margin-top:auto;" title="Các khoản chi dòng tiền không trừ vào lợi nhuận (Trả gốc vay, Ứng lãi xe, Trả nợ NCC...)">
                 <span style="color:#475569; font-weight:600;">Chi ngoài KQKD <span style="font-weight:400;">(Trả gốc vay, Ứng lãi xe, Trả nợ NCC — không trừ lãi)</span>:</span>
                 <strong style="color:#0f172a;">${fmtVND(nonOpCashOutTotal)} →</strong>
               </div>
-              <div style="border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px; background:#f8fafc;">
+            </div>
+
+            <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+              <div>
+                <div class="card-header"><span class="card-title">Hiệu quả Bộ phận (Kho & Đội Xe)</span></div>
+                <div class="table-scroll">
+                  <table style="font-size:12px;">
+                    <thead><tr><th>Bộ phận / Xe</th><th class="text-right">Doanh thu</th><th class="text-right">Chi phí</th><th class="text-right">Lợi nhuận</th></tr></thead>
+                    <tbody>
+                      ${(() => {
+                        const khoCashExp = cash.filter(c => c.type === 'out' && c.category === 'Kho Vật Liệu' && c.staff !== 'Nội bộ').reduce((s, c) => s + (c.amount || 0), 0);
+                        const khoTotalExp = khoExp + khoCashExp;
+                        const khoNet = khoRev - khoTotalExp;
+                        const extNet = extRev - extExp;
+                        const fleetRevSum = FLEET.reduce((s, f) => s + fleetMap[f].rev, 0);
+                        const fleetExpSum = FLEET.reduce((s, f) => s + fleetMap[f].exp, 0);
+                        const allRev = khoRev + extRev + fleetRevSum;
+                        const allExp = khoTotalExp + extExp + fleetExpSum;
+                        const allNet = allRev - allExp;
+                        return `<tr style="background:#f8fafc;">
+                          <td><strong>Kho Vật Liệu (Bán hàng)</strong></td>
+                          <td class="text-right" style="color:var(--emerald)">${fmtVND(khoRev)}</td>
+                          <td class="text-right" style="color:var(--rose)">${fmtVND(khoTotalExp)}</td>
+                          <td class="text-right" style="font-weight:700;color:${khoNet>=0?'var(--blue)':'var(--rose)'}">${fmtVND(khoNet)}</td>
+                        </tr>
+                        <tr style="background:#f8fafc;">
+                          <td><strong>Bán thẳng (Thuê xe ngoài)</strong></td>
+                          <td class="text-right" style="color:var(--emerald)">${fmtVND(extRev)}</td>
+                          <td class="text-right" style="color:var(--rose)">${fmtVND(extExp)}</td>
+                          <td class="text-right" style="font-weight:700;color:${extNet>=0?'var(--blue)':'var(--rose)'}">${fmtVND(extNet)}</td>
+                        </tr>` +
+                        FLEET.map(f => {
+                          const d = fleetMap[f]; const net = d.rev - d.exp;
+                          return `<tr>
+                            <td><strong>${f}</strong>${(f==='Máy Xúc CT'||f==='Xe 29690')?`<div style="font-size:10px;color:var(--blue)">Cty 50%: ${fmtVND(net/2)} | Bảo 50%: ${fmtVND(net/2)}</div>${d.profitAdv>0?`<div style="font-size:10px;color:var(--accent);font-weight:600;">Bảo đã ứng: ${fmtVND(d.profitAdv)} | Còn nhận: ${fmtVND((net/2)-d.profitAdv)}</div>`:''}`:''}</td>
+                            <td class="text-right" style="color:var(--emerald)">${fmtVND(d.rev)}</td>
+                            <td class="text-right" style="color:var(--rose)">${fmtVND(d.exp)}</td>
+                            <td class="text-right" style="font-weight:700;color:${net>=0?'var(--blue)':'var(--rose)'}">${fmtVND(net)}</td>
+                          </tr>`;
+                        }).join('') +
+                        `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;">
+                          <td>TỔNG CỘNG (Kho & Đội Xe)</td>
+                          <td class="text-right" style="color:var(--emerald)">${fmtVND(allRev)}</td>
+                          <td class="text-right" style="color:var(--rose)">${fmtVND(allExp)}</td>
+                          <td class="text-right" style="color:${allNet>=0?'var(--blue)':'var(--rose)'}">${fmtVND(allNet)}</td>
+                        </tr>`;
+                      })()}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div style="border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px; background:#f8fafc; margin-top:auto;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px; flex-wrap:wrap;">
                   <span style="font-size:12px; font-weight:700; color:#0f172a;">Theo dõi Dư nợ Vay <span style="font-weight:500;color:#64748b;font-size:11px;">(Đã vay − Đã trả)</span></span>
                   <span onclick="openCostDetailModal('Theo dõi Nợ vay')" style="font-size:11px; color:var(--accent); font-weight:600; cursor:pointer;">Xem chi tiết →</span>
@@ -1380,55 +1431,6 @@
                     </tbody>
                   </table>
                 </div>
-              </div>
-            </div>
-
-            <div class="card">
-              <div class="card-header"><span class="card-title">Hiệu quả Bộ phận (Kho & Đội Xe)</span></div>
-              <div class="table-scroll">
-                <table style="font-size:12px;">
-                  <thead><tr><th>Bộ phận / Xe</th><th class="text-right">Doanh thu</th><th class="text-right">Chi phí</th><th class="text-right">Lợi nhuận</th></tr></thead>
-                  <tbody>
-                    ${(() => {
-                      const khoCashExp = cash.filter(c => c.type === 'out' && c.category === 'Kho Vật Liệu' && c.staff !== 'Nội bộ').reduce((s, c) => s + (c.amount || 0), 0);
-                      const khoTotalExp = khoExp + khoCashExp;
-                      const khoNet = khoRev - khoTotalExp;
-                      const extNet = extRev - extExp;
-                      const fleetRevSum = FLEET.reduce((s, f) => s + fleetMap[f].rev, 0);
-                      const fleetExpSum = FLEET.reduce((s, f) => s + fleetMap[f].exp, 0);
-                      const allRev = khoRev + extRev + fleetRevSum;
-                      const allExp = khoTotalExp + extExp + fleetExpSum;
-                      const allNet = allRev - allExp;
-                      return `<tr style="background:#f8fafc;">
-                        <td><strong>Kho Vật Liệu (Bán hàng)</strong></td>
-                        <td class="text-right" style="color:var(--emerald)">${fmtVND(khoRev)}</td>
-                        <td class="text-right" style="color:var(--rose)">${fmtVND(khoTotalExp)}</td>
-                        <td class="text-right" style="font-weight:700;color:${khoNet>=0?'var(--blue)':'var(--rose)'}">${fmtVND(khoNet)}</td>
-                      </tr>
-                      <tr style="background:#f8fafc;">
-                        <td><strong>Bán thẳng (Thuê xe ngoài)</strong></td>
-                        <td class="text-right" style="color:var(--emerald)">${fmtVND(extRev)}</td>
-                        <td class="text-right" style="color:var(--rose)">${fmtVND(extExp)}</td>
-                        <td class="text-right" style="font-weight:700;color:${extNet>=0?'var(--blue)':'var(--rose)'}">${fmtVND(extNet)}</td>
-                      </tr>` +
-                      FLEET.map(f => {
-                        const d = fleetMap[f]; const net = d.rev - d.exp;
-                        return `<tr>
-                          <td><strong>${f}</strong>${(f==='Máy Xúc CT'||f==='Xe 29690')?`<div style="font-size:10px;color:var(--blue)">Cty 50%: ${fmtVND(net/2)} | Bảo 50%: ${fmtVND(net/2)}</div>${d.profitAdv>0?`<div style="font-size:10px;color:var(--accent);font-weight:600;">Bảo đã ứng: ${fmtVND(d.profitAdv)} | Còn nhận: ${fmtVND((net/2)-d.profitAdv)}</div>`:''}`:''}</td>
-                          <td class="text-right" style="color:var(--emerald)">${fmtVND(d.rev)}</td>
-                          <td class="text-right" style="color:var(--rose)">${fmtVND(d.exp)}</td>
-                          <td class="text-right" style="font-weight:700;color:${net>=0?'var(--blue)':'var(--rose)'}">${fmtVND(net)}</td>
-                        </tr>`;
-                      }).join('') +
-                      `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;">
-                        <td>TỔNG CỘNG (Kho & Đội Xe)</td>
-                        <td class="text-right" style="color:var(--emerald)">${fmtVND(allRev)}</td>
-                        <td class="text-right" style="color:var(--rose)">${fmtVND(allExp)}</td>
-                        <td class="text-right" style="color:${allNet>=0?'var(--blue)':'var(--rose)'}">${fmtVND(allNet)}</td>
-                      </tr>`;
-                    })()}
-                  </tbody>
-                </table>
               </div>
             </div>
           </div>
