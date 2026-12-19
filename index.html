@@ -10342,7 +10342,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         if (error) throw error;
         showToast(`Đã gửi thử Web Push (${(data && data.sent) || 0} thiết bị nhận)!`);
       } catch (e) {
-        showToast('Chưa gọi được Edge Function send-push (kiểm tra đã deploy send-push trên Supabase chưa).');
+        const msg = (e && (e.message || e.error || String(e))) || 'Lỗi không xác định';
+        showToast('Lỗi gọi send-push: ' + msg);
       }
     }
 
