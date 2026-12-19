@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Khởi An VLXD Pro — Phân Quyền & Đa Cơ Sở</title>
   <link rel="icon" type="image/png" sizes="512x512" href="apple-touch-icon.png?v=2" />
   <link rel="apple-touch-icon" sizes="512x512" href="apple-touch-icon.png?v=2" />
@@ -23,19 +23,21 @@
       --primary: #dc2626;
       --blue: #2563eb;
       --blue-bg: #eff6ff;
-      --emerald: #059669;
+      --emerald: #047857;
       --emerald-bg: #ecfdf5;
       --rose: #dc2626;
       --rose-bg: #fef2f2;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    input, select, textarea, button { font-family: inherit; }
+    input, select, textarea, button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
     .card { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); border-radius: 12px !important; }
-    .btn { transition: all 0.15s ease; }
-    .btn:active { transform: scale(0.98); }
+    .btn { transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease; }
+    .btn:not(:disabled):active { transform: scale(0.96); }
     table thead th { background: #f8fafc !important; color: #475569 !important; }
-    table tbody tr:hover { background: #f8fafc; }
+    @media (hover: hover) {
+      table tbody tr:hover { background: #f8fafc; }
+    }
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       font-variant-numeric: tabular-nums;
@@ -57,7 +59,7 @@
       display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; margin: 0 auto 12px;
     }
 
-    .app-shell { display: flex; height: 100vh; overflow: hidden; }
+    .app-shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
 
     /* Sidebar (Desktop) */
     .sidebar {
@@ -219,30 +221,100 @@
     }
 
     .top-menu-btn { display: none; }
-    .mob-fab { position: relative; top: -18px; width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff; background: var(--accent); color: #fff; box-shadow: 0 6px 16px rgba(225,29,72,.45); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; cursor: pointer; flex: 0 0 auto; margin: 0 10px; }
-    .mob-fab.active { background: #be123c; }
+    #top-back-btn { display: none; width: 36px; height: 36px; border-radius: 50%; padding: 0; align-items: center; justify-content: center; flex-shrink: 0; }
+    .mob-fab { position: relative; top: -12px; width: 58px; height: 58px; border-radius: 50%; border: 4px solid #fff; background: linear-gradient(135deg, #b91c1c 0%, #dc2626 55%, #e11d48 100%); color: #fff; box-shadow: 0 8px 20px rgba(220,38,38,.38); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; font-size: 9.5px; font-weight: 700; white-space: nowrap; cursor: pointer; flex: 0 0 auto; transition: transform 0.15s ease; }
+    .mob-fab:not(:disabled):active { transform: scale(0.95); }
+    .mob-fab.active { background: linear-gradient(135deg, #991b1b 0%, #be123c 100%); }
     #mob-drawer { display: none; position: fixed; inset: 0; z-index: 70; background: rgba(15,23,42,.55); }
     #mob-drawer.open { display: block; }
-    #mob-drawer .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 18px 18px 0 0; padding: 16px; max-height: 80vh; overflow-y: auto; overscroll-behavior: contain; }
+    #mob-drawer .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 20px 20px 0 0; padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px)); max-height: 82vh; overflow-y: auto; overscroll-behavior: contain; }
     #mob-drawer .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-    #mob-drawer .item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 6px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; text-align: center; }
-    #mob-drawer .item.active { border-color: var(--accent); color: var(--accent); }
+    #mob-drawer .item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border: 1px solid #e2e8f0; border-radius: 14px; background: #f8fafc; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; text-align: center; }
+    #mob-drawer .item.active { border-color: var(--accent); background: #fef2f2; color: var(--accent); }
+    #mob-quick-sheet { display: none; position: fixed; inset: 0; z-index: 75; background: rgba(15,23,42,.55); }
+    #mob-quick-sheet.open { display: block; }
+    #mob-quick-sheet .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 22px 22px 0 0; padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; box-shadow: 0 -10px 30px rgba(15,23,42,0.18); }
+
+    /* Mobile Fintech Home Styles */
+    .mob-fintech-wrap { display: flex; flex-direction: column; gap: 12px; margin: -2px -2px 4px; }
+    .mob-hero-band {
+      background: linear-gradient(180deg, #fff1f2 0%, #ffe4e6 42%, #f8fafc 100%);
+      border-radius: 18px; padding: 12px; border: 1px solid #fecdd3;
+      box-shadow: 0 2px 10px rgba(220,38,38,0.06);
+    }
+    .mob-user-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .mob-avatar { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg, #dc2626, #b91c1c); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; border: 2px solid #fff; box-shadow: 0 2px 8px rgba(220,38,38,0.22); }
+    .mob-wallet-card {
+      position: relative; background: #ffffff; border-radius: 16px; padding: 14px;
+      border: 1px solid #e2e8f0; box-shadow: 0 8px 20px rgba(15,23,42,0.06); overflow: hidden;
+    }
+    .mob-wallet-accent {
+      position: absolute; right: -22px; bottom: -22px; width: 92px; height: 92px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(220,38,38,0.14) 0%, rgba(220,38,38,0) 70%); pointer-events: none;
+    }
+    .mob-eye-btn {
+      width: 30px; height: 30px; border-radius: 50%; border: 1px solid #e2e8f0; background: #f8fafc;
+      color: #475569; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+    }
+    .mob-arrow-btn {
+      width: 34px; height: 34px; border-radius: 50%; border: 1px solid #fecdd3; background: #fff1f2;
+      color: #dc2626; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+    }
+    .mob-pill-rail { display: flex !important; flex-wrap: nowrap !important; gap: 8px; overflow-x: auto; padding: 2px 2px 4px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+    .mob-pill-rail::-webkit-scrollbar { display: none; }
+    .mob-pill-btn {
+      flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 13px; border-radius: 999px; background: #ffffff; border: 1px solid #e2e8f0;
+      font-size: 12.5px; font-weight: 600; color: #0f172a; box-shadow: 0 2px 6px rgba(15,23,42,0.04); cursor: pointer; white-space: nowrap;
+    }
+    .mob-spotlight-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: linear-gradient(135deg, #991b1b 0%, #dc2626 65%, #e11d48 100%);
+      color: #ffffff; border-radius: 16px; padding: 12px 14px; cursor: pointer;
+      box-shadow: 0 6px 16px rgba(220,38,38,0.22);
+    }
+    .mob-feat-box {
+      background: #ffffff; border-radius: 18px; border: 1px solid #e2e8f0; padding: 14px 10px;
+      box-shadow: 0 2px 10px rgba(15,23,42,0.04);
+    }
+    .mob-feat-grid { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 10px 6px; }
+    .mob-feat-tile {
+      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+      gap: 6px; padding: 8px 4px; border-radius: 12px; border: none; background: transparent; cursor: pointer; text-align: center;
+    }
+    .mob-feat-ico {
+      width: 46px; height: 46px; border-radius: 14px; background: #fff5f5; border: 1px solid #ffe4e6;
+      display: flex; align-items: center; justify-content: center; color: #dc2626;
+    }
+    .mob-feat-ico svg { width: 21px; height: 21px; stroke-width: 1.9; }
+    .mob-feat-lbl { font-size: 11.5px; font-weight: 600; color: #1e293b; line-height: 1.25; }
+    .mob-feat-badge {
+      position: absolute; top: 3px; right: 10px; background: #dc2626; color: #fff;
+      font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 99px; border: 1.5px solid #fff;
+    }
+
     @media (max-width: 768px) {
       .top-menu-btn { display: inline-flex; }
       #top-pos-btn, #top-cb-btn, #top-inv-btn { display: none !important; }
       .topbar { flex-wrap: wrap; gap: 8px; }
       .topbar > div { min-width: 0; max-width: 100%; }
       .top-mid { flex: 1 1 100% !important; order: 3; justify-content: flex-start !important; }
-      .branch-switcher { overflow: visible !important; width: auto !important; }
+      .branch-switcher { overflow: visible !important; width: auto !important; flex-wrap: wrap; max-width: 100%; }
       .pos-grid { grid-template-columns: 1fr !important; }
-      .branch-switcher { flex-wrap: wrap; max-width: 100%; }
-      .bottom-nav { background: #fff; border-top: 1px solid #e2e8f0; overflow: visible; }
-      .bottom-btn { color: #64748b; font-size: 11px; }
-      .input, .select { font-size: 16px; }
-      .main-content { max-width: 100vw; overflow-x: hidden; padding: 10px 10px 82px !important; }
+      .bottom-nav {
+        left: 50%; right: auto; transform: translateX(-50%);
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        width: calc(100% - 36px); max-width: 340px; height: 58px;
+        border-radius: 999px; background: rgba(255,255,255,0.96);
+        backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+        border: 1px solid #e2e8f0; box-shadow: 0 10px 28px rgba(15,23,42,0.16);
+        padding: 0 14px; overflow: visible; justify-content: space-between;
+      }
+      .bottom-btn { color: #64748b; font-size: 11px; min-height: 44px; }
+      .bottom-btn.active { color: var(--accent); font-weight: 700; }
+      .main-content { max-width: 100%; overflow-x: hidden; padding: 10px 10px calc(92px + env(safe-area-inset-bottom, 0px)) !important; }
       .container { gap: 12px !important; }
       .card { padding: 12px !important; }
-      /* KPI lưới 2 cột gọn gàng */
       .main-content .stats-4,
       .main-content [style*="minmax(175px"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
       .main-content .stats-4 > :last-child:nth-child(odd),
@@ -250,18 +322,19 @@
       .main-content .stat-val { font-size: 18px !important; line-height: 1.25; }
       .main-content .stat-label { font-size: 10.5px !important; }
       .main-content .stat-sub { font-size: 11px !important; }
-      /* Mobile polish: không cắt chữ, các ô cùng hàng/cùng độ rộng */
       .main-content [style*="grid-template-columns"] { grid-template-columns: 1fr 1fr !important; }
+      .main-content .mob-feat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
       .main-content [style*="grid-template-columns:1fr;"], .main-content .form-2, .main-content .grid-2 { grid-template-columns: 1fr !important; }
       .main-content [style*="display:flex"], .main-content [style*="display: flex"] { flex-wrap: wrap; }
+      .main-content .mob-user-row, .main-content .mob-spotlight-banner, .main-content .mob-pill-rail { flex-wrap: nowrap !important; }
       .main-content .pos-quick[style*="grid-template-columns"] { grid-template-columns: 1fr !important; max-height: 260px !important; overflow-x: hidden; }
       .main-content input.input:not([type="date"])[style*="width"], .main-content select.select[style*="width"] { width: 100% !important; }
       .main-content [style*="auto-fit"]:not([style*="minmax(175px"]), .main-content .pos-grid[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
       .main-content input[type="date"] { min-width: 0; width: calc(100% - 44px) !important; }
       .main-content .card, .main-content .stat-card { min-width: 0; }
       .main-content .card-title { white-space: normal; font-size: 14px; }
-      .main-content .input, .main-content .select { min-width: 0; width: 100%; height: 40px; }
-      .main-content .btn { height: 38px; }
+      .main-content .input, .main-content .select { min-width: 0; width: 100%; height: 42px; font-size: 16px !important; }
+      .main-content .btn { height: 40px; }
       .main-content .btn-sm { height: 34px; }
       .main-content label, .main-content .form-label { white-space: normal; }
       /* Bảng -> thẻ gọn trên điện thoại */
@@ -276,15 +349,14 @@
       .main-content table.mcards td[colspan] { display: block !important; text-align: left !important; font-weight: 700; }
       .main-content table.mcards td[colspan]::before { display: none; }
       .table-wrap, .main-content [style*="overflow-x:auto"] { overflow-x: visible !important; }
-      /* Modal không bị cắt mép trái trên điện thoại */
       .modal-backdrop { padding: 8px !important; align-items: flex-start !important; }
-      .modal-box { padding: 14px !important; max-width: 100% !important; width: 100% !important; box-sizing: border-box; overflow-x: auto !important; }
+      .modal-box { padding: 14px !important; max-width: 100% !important; width: 100% !important; box-sizing: border-box; overflow-x: auto !important; overscroll-behavior: contain; }
       #print-area { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
       .topbar { align-items: center; }
-      .page-title { font-size: 17px; white-space: nowrap; }
-      #notif-btn { position: relative; font-size: 0 !important; width: 36px; height: 36px; padding: 0 !important; justify-content: center; overflow: visible !important; }
+      .page-title { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #notif-btn { position: relative; font-size: 0 !important; width: 36px; height: 36px; border-radius: 50% !important; padding: 0 !important; justify-content: center; overflow: visible !important; }
       #notif-btn svg { margin: 0 !important; flex-shrink: 0; }
-      #notif-badge { position: absolute !important; top: -5px; right: -5px; margin: 0 !important; min-width: 17px; height: 17px; line-height: 15px; padding: 0 4px !important; text-align: center; font-size: 10px !important; border: 1.5px solid #fff; box-sizing: border-box; }
+      #notif-badge { position: absolute !important; top: -4px; right: -4px; margin: 0 !important; min-width: 17px; height: 17px; line-height: 15px; padding: 0 4px !important; text-align: center; font-size: 10px !important; border: 1.5px solid #fff; box-sizing: border-box; }
       .branch-btn { flex: 1 1 auto; }
       .top-mid .select, .top-mid .input { width: auto; min-width: 90px; flex: 1; }
     }
@@ -292,17 +364,29 @@
     .top-filter-btn { display: none; }
     .mf-btn { display: none; }
     @media (max-width: 768px) {
-      .topbar { background: var(--accent) !important; color: #fff; border-bottom: none !important; flex-wrap: nowrap !important; min-height: 52px; padding: 8px 12px !important; position: sticky; top: 0; z-index: 30; }
-      .topbar .page-title { color: #fff !important; font-size: 17px; }
+      .topbar {
+        background: linear-gradient(180deg, #fff1f2 0%, #ffffff 100%) !important;
+        color: #0f172a !important;
+        border-bottom: 1px solid #ffe4e6 !important;
+        flex-wrap: nowrap !important; min-height: 54px;
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px !important;
+        position: sticky; top: 0; z-index: 30;
+      }
+      .topbar .page-title { color: #0f172a !important; font-size: 16px; font-weight: 800; }
       .topbar > div:first-child { flex: 1; min-width: 0; }
       .topbar > div:last-child { gap: 6px; flex: 0 0 auto; }
-      .topbar .btn-outline { background: rgba(255,255,255,.16); color: #fff; border-color: rgba(255,255,255,.45); }
+      .topbar .btn-outline {
+        background: #ffffff !important; color: #334155 !important; border-color: #e2e8f0 !important;
+        box-shadow: 0 1px 3px rgba(15,23,42,0.06);
+      }
+      .top-menu-btn { width: 36px; height: 36px !important; border-radius: 50% !important; padding: 0 !important; }
+      #top-back-btn.show-back { display: inline-flex !important; }
       .topbar .top-mid { display: none !important; }
-      .top-filter-btn { display: inline-flex !important; align-items: center; gap: 4px; max-width: 168px; }
+      .top-filter-btn { display: inline-flex !important; align-items: center; gap: 4px; max-width: 170px; height: 36px !important; border-radius: 999px !important; padding: 0 10px !important; font-size: 11.5px !important; }
       .top-filter-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #mob-filter { display: none; position: fixed; inset: 0; z-index: 70; background: rgba(15,23,42,.55); }
       #mob-filter.open { display: block; }
-      #mob-filter .sheet { position: absolute; left: 0; right: 0; top: 0; background: #fff; border-radius: 0 0 18px 18px; padding: 14px; overscroll-behavior: contain; }
+      #mob-filter .sheet { position: absolute; left: 0; right: 0; top: 0; background: #fff; border-radius: 0 0 18px 18px; padding: calc(14px + env(safe-area-inset-top, 0px)) 14px 14px; overscroll-behavior: contain; }
       #mob-filter .top-mid { display: flex !important; flex-direction: column; align-items: stretch !important; gap: 10px; }
       #mob-filter .branch-switcher { display: flex; width: 100% !important; }
       .mfilter { gap: 8px; }
@@ -313,6 +397,7 @@
       .mfilter.open select.mf-x { width: 100% !important; }
       .main-content [style*="inline-flex"] { flex-wrap: wrap; max-width: 100%; }
       .mob-only { display: block !important; }
+      .mob-only.mob-fintech-wrap { display: flex !important; }
       .cb-form-card.mob-collapsed { display: none !important; }
       .cb-quick-stats { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px; margin-bottom: 10px; }
       .cb-quick-stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 6px; text-align: center; min-width: 0; }
@@ -323,13 +408,12 @@
       .cb-chips { display: flex !important; flex-wrap: nowrap !important; overflow-x: auto; gap: 6px; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
       .cb-chip { flex: 0 0 auto; background: #fff; border: 1px solid #cbd5e1; color: #0f172a; border-radius: 99px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
       .cb-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-      .mob-pos-bar { position: fixed; left: 10px; right: 10px; bottom: 70px; z-index: 35; background: #0f172a; color: #fff; border-radius: 12px; padding: 10px 12px; display: flex !important; justify-content: space-between; align-items: center; gap: 10px; box-shadow: 0 8px 20px rgba(15,23,42,.35); }
-      .input, .select { font-size: 14px !important; }
+      .mob-pos-bar { position: fixed; left: 10px; right: 10px; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); z-index: 35; background: #0f172a; color: #fff; border-radius: 12px; padding: 10px 12px; display: flex !important; justify-content: space-between; align-items: center; gap: 10px; box-shadow: 0 8px 20px rgba(15,23,42,.35); }
       .main-content div[style*="background:#e2e8f0"][style*="inline-flex"] { display: flex !important; width: 100% !important; box-sizing: border-box; }
       .main-content div[style*="background:#e2e8f0"][style*="inline-flex"] > button { flex: 1 1 0 !important; justify-content: center; text-align: center; padding: 6px 4px !important; min-width: 0; white-space: normal !important; line-height: 1.2 !important; font-size: 11.5px !important; height: auto !important; min-height: 36px; }
       .desk-only { display: none !important; }
       .mob-date-row { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px; width: 100%; }
-      .mob-date-row input[type="date"] { width: 100% !important; min-width: 0 !important; font-size: 13px !important; padding: 0 6px !important; }
+      .mob-date-row input[type="date"] { width: 100% !important; min-width: 0 !important; font-size: 14px !important; padding: 0 6px !important; }
     }
     .mob-only { display: none; }
     @media print {
@@ -403,19 +487,20 @@
     <!-- Main Area -->
     <div class="main-wrapper">
       <header class="topbar">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <button class="btn btn-outline top-menu-btn" onclick="openMobDrawer()" style="padding:0 10px;" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button id="top-back-btn" class="btn btn-outline" onclick="switchTab('overview')" aria-label="Quay về Tổng quan"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+          <button class="btn btn-outline top-menu-btn" onclick="openMobDrawer()" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
           <h1 id="page-title" class="page-title">Tổng quan</h1>
         </div>
-        <div class="top-mid" style="display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; flex:1;">
+        <div class="top-mid" style="display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; flex:1;">
           <div class="branch-switcher" id="branch-switcher"></div>
           <button id="top-pos-btn" class="btn btn-primary btn-sm" onclick="state.posSubTab='pos';switchTab('pos');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>+ Tạo đơn (POS)</button>
-          <button id="top-cb-btn" class="btn btn-outline btn-sm" onclick="switchTab('cashbook');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;border-color:#16a34a;color:#16a34a;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Sổ quỹ</button>
+          <button id="top-cb-btn" class="btn btn-outline btn-sm" onclick="switchTab('cashbook');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;border-color:#047857;color:#047857;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Sổ quỹ</button>
           <button id="top-inv-btn" class="btn btn-outline btn-sm" onclick="switchTab('invoices');" style="display:inline-flex;align-items:center;gap:5px;font-weight:700;border-color:#dc2626;color:#dc2626;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>Hoá đơn</button>
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
-          <button class="btn btn-outline btn-sm top-filter-btn" id="top-filter-btn" onclick="openMobFilter()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg> <span id="top-filter-label">Bộ lọc</span></button>
-          <button class="btn btn-outline btn-sm" id="notif-btn" onclick="openNotifPanel()" title="Thông báo"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Thông báo<span id="notif-badge" style="display:none;background:#dc2626;color:#fff;font-size:10px;font-weight:700;padding:1px 5px;border-radius:99px;margin-left:4px;">0</span></button>
+          <button class="btn btn-outline btn-sm top-filter-btn" id="top-filter-btn" onclick="openMobFilter()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg> <span id="top-filter-label">Bộ lọc</span></button>
+          <button class="btn btn-outline btn-sm" id="notif-btn" onclick="openNotifPanel()" title="Thông báo" aria-label="Thông báo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>Thông báo<span id="notif-badge" style="display:none;background:#dc2626;color:#fff;font-size:10px;font-weight:700;padding:1px 5px;border-radius:99px;margin-left:4px;">0</span></button>
         </div>
       </header>
 
@@ -423,11 +508,11 @@
     </div>
 
     <!-- Mobile Bottom Navigation -->
-    <nav class="bottom-nav" id="mobile-nav"></nav>
+    <nav class="bottom-nav" id="mobile-nav" aria-label="Điều hướng nhanh"></nav>
   </div>
 
   <!-- Invoice Print Modal -->
-  <div id="invoice-modal" class="modal-backdrop">
+  <div id="invoice-modal" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal-box" style="position:relative;">
       <button class="btn btn-outline btn-sm no-print" style="position:absolute;top:14px;right:16px;z-index:10;" onclick="document.getElementById('invoice-modal').classList.remove('open')">Đóng</button>
       <div id="print-area"></div>
@@ -435,7 +520,7 @@
   </div>
 
   <!-- Edit User Modal -->
-  <div id="edit-user-modal" class="modal-backdrop">
+  <div id="edit-user-modal" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal-box" style="max-width:420px;">
       <div class="card-header">
         <span class="card-title">Sửa thông tin & Đổi mật khẩu</span>
@@ -464,7 +549,7 @@
   </div>
 
   <!-- Confirm Delete Modal (Dùng chung cho mọi nút Xóa) -->
-  <div id="confirm-delete-modal" class="modal-backdrop">
+  <div id="confirm-delete-modal" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal-box" style="max-width:400px;">
       <div class="card-header">
         <span class="card-title" id="confirm-modal-title" style="color:var(--rose);">Xác nhận xóa</span>
@@ -478,7 +563,7 @@
     </div>
   </div>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
     const STORAGE_KEY = 'khoi_an_vlxd_rbac_v3';
@@ -842,6 +927,8 @@
     function renderNavs() {
       if (typeof updateFilterLabel === 'function') updateFilterLabel();
       if (typeof updateNotifBadge === 'function') updateNotifBadge();
+      const backBtn = document.getElementById('top-back-btn');
+      if (backBtn) backBtn.classList.toggle('show-back', state.tab !== 'overview' && hasPerm(state.currentUser, 'overview'));
       const topPos = document.getElementById('top-pos-btn');
       const topInv = document.getElementById('top-inv-btn');
       if (topPos) topPos.style.display = hasPerm(state.currentUser, 'pos') ? 'inline-flex' : 'none';
@@ -855,14 +942,106 @@
         </button>
       `).join('');
       const hp = id => hasPerm(state.currentUser, id);
-      const mb = (tab, perm, label, icoSvg, pre) => hp(perm) ? `<button class="bottom-btn ${state.tab === tab ? 'active' : ''}" onclick="${pre||''}switchTab('${tab}')"><span style="font-size:20px;">${icoSvg}</span><span>${label}</span></button>` : '';
       const ic = n => (ALL_NAVS.find(x => x.id === n) || {}).icon || '';
-      document.getElementById('mobile-nav').innerHTML =
-        mb('pos', 'pos', 'Tạo đơn', ic('pos'), "state.posSubTab='pos';") +
-        (hp('cashbook') ? `<button class="mob-fab ${state.tab === 'cashbook' ? 'active' : ''}" onclick="switchTab('cashbook')"><span style="line-height:0;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span><span>Sổ quỹ</span></button>` : '') +
-        mb('invoices', 'invoices', 'Hoá đơn', ic('invoices'));
+      const leftBtn = hp('overview')
+        ? `<button class="bottom-btn ${state.tab === 'overview' ? 'active' : ''}" onclick="switchTab('overview')"><span>${ic('overview')}</span><span>Trang chủ</span></button>`
+        : `<button class="bottom-btn ${state.tab === 'pos' ? 'active' : ''}" onclick="state.posSubTab='pos';switchTab('pos')"><span>${ic('pos')}</span><span>Tạo đơn</span></button>`;
+      const rightTab = hp('invoices') ? 'invoices' : (hp('cashbook') ? 'cashbook' : 'customers');
+      const rightLabel = rightTab === 'invoices' ? 'Hoá đơn' : (rightTab === 'cashbook' ? 'Sổ quỹ' : 'Khách hàng');
+      const rightBtn = hp(rightTab)
+        ? `<button class="bottom-btn ${state.tab === rightTab ? 'active' : ''}" onclick="switchTab('${rightTab}')"><span>${ic(rightTab)}</span><span>${rightLabel}</span></button>`
+        : '';
+      const centerBtn = (hp('pos') || hp('cashbook') || hp('purchases'))
+        ? `<button class="mob-fab ${(state.tab==='pos'||state.tab==='cashbook')?'active':''}" onclick="openMobQuickSheet()" aria-label="Tạo nhanh"><span style="line-height:0;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span><span>Tạo</span></button>`
+        : '';
+      document.getElementById('mobile-nav').innerHTML = leftBtn + centerBtn + rightBtn;
     }
 
+    function mobGoCashQuick(type) {
+      switchTab('cashbook');
+      setTimeout(() => {
+        if (typeof openMobCashForm === 'function') openMobCashForm('company', type, type);
+      }, 40);
+    }
+
+    function toggleMobHideAmounts() {
+      state.mobHideAmounts = !state.mobHideAmounts;
+      try { localStorage.setItem('ka_mob_hide_amt', state.mobHideAmounts ? '1' : '0'); } catch (e) {}
+      renderMain();
+    }
+
+    function getMobPinnedTabs(allowed) {
+      try {
+        const raw = localStorage.getItem('ka_mob_pinned_tabs');
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr) && arr.length) return arr.filter(id => allowed.some(n => n.id === id));
+        }
+      } catch (e) {}
+      return allowed.map(n => n.id);
+    }
+
+    function openMobPinCustomizer() {
+      const allowed = ALL_NAVS.filter(n => hasPerm(state.currentUser, n.perm));
+      const pinned = new Set(getMobPinnedTabs(allowed));
+      const modal = document.getElementById('invoice-modal');
+      const area = document.getElementById('print-area');
+      if (!modal || !area) return;
+      area.innerHTML = `
+        <h3 style="margin:0 0 6px;font-size:16px;padding-right:64px;">Tuỳ chỉnh Chức năng yêu thích</h3>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Chọn các chức năng hiển thị trên lưới 3 cột màn hình điện thoại:</div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px;">
+          ${allowed.map(n => `
+            <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;font-size:13px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" class="mob-pin-chk" value="${n.id}" ${pinned.has(n.id) ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--accent);" />
+              <span>${n.label}</span>
+            </label>
+          `).join('')}
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button class="btn btn-outline btn-sm" onclick="try{localStorage.removeItem('ka_mob_pinned_tabs');}catch(e){}document.getElementById('invoice-modal').classList.remove('open');renderMain();">Mặc định</button>
+          <button class="btn btn-primary btn-sm" onclick="const ids=Array.from(document.querySelectorAll('.mob-pin-chk:checked')).map(x=>x.value);if(!ids.length)return showToast('Chọn ít nhất 1 chức năng!');try{localStorage.setItem('ka_mob_pinned_tabs',JSON.stringify(ids));}catch(e){}document.getElementById('invoice-modal').classList.remove('open');renderMain();showToast('Đã lưu danh sách yêu thích!');">Lưu lựa chọn</button>
+        </div>
+      `;
+      modal.classList.add('open');
+    }
+
+    function openMobQuickSheet() {
+      const hp = id => hasPerm(state.currentUser, id);
+      const actions = [];
+      if (hp('pos')) actions.push({ label: 'Tạo đơn bán (POS)', sub: 'Lập đơn xuất hàng / chuyển tải', bg: '#fef2f2', bd: '#fecaca', clr: '#dc2626', fn: "document.getElementById('mob-quick-sheet').classList.remove('open');state.posSubTab='pos';switchTab('pos');" });
+      if (hp('cashbook')) actions.push({ label: '+ Phiếu Thu tiền', sub: 'Thu nợ khách / vay / thu khác', bg: '#ecfdf5', bd: '#a7f3d0', clr: '#047857', fn: "document.getElementById('mob-quick-sheet').classList.remove('open');mobGoCashQuick('in');" });
+      if (hp('cashbook')) actions.push({ label: '− Phiếu Chi tiền', sub: 'Chi dầu, lương, bốc xi, trả NCC', bg: '#fffbeb', bd: '#fde68a', clr: '#b45309', fn: "document.getElementById('mob-quick-sheet').classList.remove('open');mobGoCashQuick('out');" });
+      if (hp('purchases')) actions.push({ label: 'Nhập hàng / Trả hàng', sub: 'Tạo phiếu nhập kho hoặc trả NCC', bg: '#eff6ff', bd: '#bfdbfe', clr: '#2563eb', fn: "document.getElementById('mob-quick-sheet').classList.remove('open');switchTab('purchases');" });
+      if (actions.length === 1) { eval(actions[0].fn); return; }
+      let d = document.getElementById('mob-quick-sheet');
+      if (!d) {
+        d = document.createElement('div'); d.id = 'mob-quick-sheet'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+        d.onclick = e => { if (e.target === d) d.classList.remove('open'); };
+        document.body.appendChild(d);
+      }
+      d.innerHTML = `
+        <div class="sheet">
+          <div style="width:40px;height:4px;background:#cbd5e1;border-radius:99px;margin:0 auto 12px;"></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <strong style="font-size:15px;">Thao tác tạo nhanh</strong>
+            <button class="btn btn-outline btn-sm" onclick="document.getElementById('mob-quick-sheet').classList.remove('open')">Đóng</button>
+          </div>
+          <div style="display:grid;gap:8px;">
+            ${actions.map(a => `
+              <button type="button" onclick="${a.fn}" style="display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 14px;border-radius:14px;background:${a.bg};border:1px solid ${a.bd};text-align:left;cursor:pointer;">
+                <div>
+                  <div style="font-size:14px;font-weight:700;color:${a.clr};">${a.label}</div>
+                  <div style="font-size:11.5px;color:#475569;margin-top:2px;">${a.sub}</div>
+                </div>
+                <span style="font-size:18px;font-weight:700;color:${a.clr};">›</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+      d.classList.add('open');
+    }
 
     function updateFilterLabel() {
       const el = document.getElementById('top-filter-label');
@@ -875,9 +1054,9 @@
     function openMobFilter() {
       let d = document.getElementById('mob-filter');
       if (!d) {
-        d = document.createElement('div'); d.id = 'mob-filter';
+        d = document.createElement('div'); d.id = 'mob-filter'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
         d.onclick = e => { if (e.target === d) closeMobFilter(); };
-        d.innerHTML = '<div class="sheet"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><b>Bộ lọc</b><button class="btn btn-primary btn-sm" onclick="closeMobFilter()">Xong</button></div><div id="mob-filter-body"></div></div>';
+        d.innerHTML = '<div class="sheet"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><b>Chọn chi nhánh &amp; kỳ xem</b><button class="btn btn-primary btn-sm" onclick="closeMobFilter()">Xong</button></div><div id="mob-filter-body"></div></div>';
         document.body.appendChild(d);
       }
       const tm = document.querySelector('.top-mid');
@@ -897,10 +1076,11 @@
       let d = document.getElementById('mob-drawer');
       if (!d) { d = document.createElement('div'); d.id = 'mob-drawer'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.onclick = e => { if (e.target === d) d.classList.remove('open'); }; document.body.appendChild(d); }
       const allowed = ALL_NAVS.filter(n => hasPerm(state.currentUser, n.perm));
-      d.innerHTML = `<div class="sheet"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><b>Menu</b><button class="btn btn-outline btn-sm" onclick="document.getElementById('mob-drawer').classList.remove('open')">Đóng</button></div><div class="grid">${allowed.map(n => `<div class="item ${state.tab === n.id ? 'active' : ''}" onclick="document.getElementById('mob-drawer').classList.remove('open');switchTab('${n.id}')"><span style="font-size:22px;">${n.icon}</span><span>${n.label}</span></div>`).join('')}</div><button class="btn btn-primary" style="width:100%;margin-top:14px;" onclick="logout()">Thoát</button></div>`;
+      const u = state.currentUser || {};
+      d.innerHTML = `<div class="sheet"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><div><b style="font-size:15px;">Tất cả chức năng</b><div style="font-size:11.5px;color:var(--muted);">${u.name || ''}</div></div><button class="btn btn-outline btn-sm" onclick="document.getElementById('mob-drawer').classList.remove('open')">Đóng</button></div><div class="grid">${allowed.map(n => `<button type="button" class="item ${state.tab === n.id ? 'active' : ''}" onclick="document.getElementById('mob-drawer').classList.remove('open');switchTab('${n.id}')"><span style="font-size:22px;">${n.icon}</span><span>${n.label}</span></button>`).join('')}</div><button class="btn btn-primary" style="width:100%;margin-top:14px;" onclick="document.getElementById('mob-drawer').classList.remove('open');logout()">Đăng xuất tài khoản</button></div>`;
       d.classList.add('open');
     }
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') { const d = document.getElementById('mob-drawer'); if (d) d.classList.remove('open'); if (typeof closeMobFilter === 'function') closeMobFilter(); } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { const d = document.getElementById('mob-drawer'); if (d) d.classList.remove('open'); const q = document.getElementById('mob-quick-sheet'); if (q) q.classList.remove('open'); if (typeof closeMobFilter === 'function') closeMobFilter(); } });
 
     function renderMain() {
       const el = document.getElementById('main-content');
@@ -1263,9 +1443,105 @@
         (!ovCQ || removeAccents(`${c.name} ${c.group}`).includes(ovCQ))
       ).sort((a, b) => b.profit - a.profit);
 
+      if (state.mobHideAmounts === undefined) {
+        try { state.mobHideAmounts = localStorage.getItem('ka_mob_hide_amt') === '1'; } catch (e) { state.mobHideAmounts = false; }
+      }
+      const mobHide = !!state.mobHideAmounts;
+      const maskVND = (v) => mobHide ? '••• ••• ••• đ' : fmtVND(v);
+      const curU = state.currentUser || {};
+      const uName = curU.name || 'Quản lý';
+      const uInitials = (uName.replace(/\([^)]*\)/g, '').trim().split(/\s+/).slice(-2).map(w => w[0] || '').join('') || 'KA').toUpperCase();
+      const scopeTxt = state.branch === 'hq' ? 'Trụ sở chính' : (state.branch === 'cn' ? 'Chi nhánh' : 'Toàn hệ thống');
+      const timeTxt = (state.globalMonth && state.globalMonth !== 'all' ? 'T' + state.globalMonth + '/' : '') + (state.globalYear && state.globalYear !== 'all' ? state.globalYear : 'Tất cả');
+      const unpricedPurCnt = (state.data.purchases || []).filter(p => !p.isReturn && (p.total || 0) === 0).length;
+      const unpricedSaleCnt = (state.data.sales || []).filter(s => !s.isReturn && !s.isDiscount && !s.isOpeningDebt && (s.total || 0) === 0).length;
+      const allowedMobNavs = ALL_NAVS.filter(n => hasPerm(state.currentUser, n.perm) && n.id !== 'overview');
+      const pinnedIds = getMobPinnedTabs(allowedMobNavs);
+      const mobGridItems = allowedMobNavs.filter(n => pinnedIds.includes(n.id));
+      const hpOv = id => hasPerm(state.currentUser, id);
+
       el.innerHTML = `
         <div class="container">
-          <div class="card" style="padding:12px 16px;">
+          <div class="mob-only mob-fintech-wrap">
+            <div class="mob-hero-band">
+              <div class="mob-user-row">
+                <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                  <div class="mob-avatar">${uInitials}</div>
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-size:13.5px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${uName}</div>
+                    <button type="button" onclick="openMobFilter()" style="margin-top:2px;display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;background:#dc2626;color:#fff;border:none;font-size:10.5px;font-weight:700;cursor:pointer;">${scopeTxt} · ${timeTxt} ▾</button>
+                  </div>
+                </div>
+                <button type="button" onclick="logout()" style="padding:5px 10px;border-radius:99px;background:#fff;border:1px solid #fecdd3;color:#dc2626;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;">Đổi TK</button>
+              </div>
+              <div class="mob-wallet-card">
+                <div class="mob-wallet-accent"></div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-right:6px;">
+                  <div>
+                    <div style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.03em;">Tồn Quỹ Thực Cầm (${sales2026Count} đơn)</div>
+                    <div style="display:flex;align-items:center;gap:8px;margin-top:3px;">
+                      <span style="font-size:21px;font-weight:800;color:${cashBalance>=0?'#0f172a':'var(--rose)'};letter-spacing:-0.01em;">${maskVND(cashBalance)}</span>
+                      <button type="button" class="mob-eye-btn" onclick="toggleMobHideAmounts()" aria-label="${mobHide ? 'Hiện số tiền' : 'Ẩn số tiền'}">
+                        ${mobHide
+                          ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>'
+                          : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'}
+                      </button>
+                    </div>
+                  </div>
+                  <button type="button" class="mob-arrow-btn" onclick="const el=document.getElementById('ov-detail-anchor');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});" aria-label="Xem báo cáo chi tiết">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                  </button>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px;padding-top:9px;border-top:1px dashed #e2e8f0;padding-right:6px;">
+                  <div>
+                    <div style="font-size:10px;color:var(--muted);font-weight:600;">Doanh thu</div>
+                    <div style="font-size:13px;font-weight:800;color:var(--blue);">${maskVND(totalRev)}</div>
+                  </div>
+                  <div>
+                    <div style="font-size:10px;color:var(--muted);font-weight:600;">Lợi nhuận ròng</div>
+                    <div style="font-size:13px;font-weight:800;color:${netProfit>=0?'var(--emerald)':'var(--rose)'};">${maskVND(netProfit)}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="mob-pill-rail">
+              ${hpOv('pos') ? `<button type="button" class="mob-pill-btn" onclick="state.posSubTab='pos';switchTab('pos')"><span style="color:#dc2626;">●</span> Tạo đơn (POS)</button>` : ''}
+              ${hpOv('cashbook') ? `<button type="button" class="mob-pill-btn" onclick="mobGoCashQuick('in')"><span style="color:#047857;">+</span> Thu tiền</button>` : ''}
+              ${hpOv('cashbook') ? `<button type="button" class="mob-pill-btn" onclick="mobGoCashQuick('out')"><span style="color:#dc2626;">−</span> Chi tiền</button>` : ''}
+              ${hpOv('purchases') ? `<button type="button" class="mob-pill-btn" onclick="switchTab('purchases')"><span style="color:#2563eb;">●</span> Nhập hàng</button>` : ''}
+              <button type="button" class="mob-pill-btn" onclick="const el=document.getElementById('ov-detail-anchor');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});"><span style="color:#d97706;">●</span> Chi phí &amp; Đội xe</button>
+            </div>
+
+            <div class="mob-spotlight-banner" onclick="${unpricedPurCnt > 0 && hpOv('purchases') ? "switchTab('purchases')" : "openCostDetailModal('Theo dõi Nợ vay')"}">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:10.5px;font-weight:700;opacity:0.9;text-transform:uppercase;">Khởi An VLXD • Nhắc việc hôm nay</div>
+                <div style="font-size:13.5px;font-weight:800;margin-top:2px;line-height:1.3;">${unpricedPurCnt > 0 ? `${unpricedPurCnt} đơn nhập 0 đ &amp; ${unpricedSaleCnt} đơn bán chờ chốt giá` : `Dư nợ vay: ${maskVND(loanStats.total.debt)} • Bấm đối chiếu`}</div>
+              </div>
+              <span style="width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,0.2);display:inline-flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0;">›</span>
+            </div>
+
+            <div class="mob-feat-box">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding:0 4px;">
+                <strong style="font-size:14.5px;color:#0f172a;">Chức năng chính</strong>
+                <button type="button" onclick="openMobPinCustomizer()" style="background:none;border:none;color:var(--accent);font-size:12px;font-weight:700;cursor:pointer;padding:4px 6px;">Tuỳ chỉnh</button>
+              </div>
+              <div class="mob-feat-grid">
+                ${mobGridItems.map(n => {
+                  const badgeTxt = n.id === 'purchases' && unpricedPurCnt > 0 ? unpricedPurCnt : (n.id === 'invoices' && unpricedSaleCnt > 0 ? unpricedSaleCnt : '');
+                  return `
+                    <button type="button" class="mob-feat-tile" onclick="${n.id==='pos'?"state.posSubTab='pos';":''}switchTab('${n.id}')">
+                      ${badgeTxt ? `<span class="mob-feat-badge">${badgeTxt}</span>` : ''}
+                      <div class="mob-feat-ico">${n.icon}</div>
+                      <span class="mob-feat-lbl">${n.label}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div id="ov-detail-anchor" class="card" style="padding:12px 16px;">
             <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
               <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
                 <span style="font-size:11px;color:var(--muted);font-weight:600;">Từ:</span><input type="date" class="input" style="width:auto;" value="${ovFrom}" onchange="state.ovFrom=this.value;renderMain()" />
@@ -1279,11 +1555,11 @@
           </div>
 
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap:12px;">
-            <div class="card"><div class="stat-label">Doanh thu (${sales2026Count} đơn)</div><div class="stat-val" style="color:var(--blue)">${fmtVND(totalRev)}</div><div class="stat-sub">Dự kiến: ${fmtVND(totalRevEst)}${openingDebtRev > 0 ? ` • Công nợ cũ: ${fmtVND(openingDebtRev)}` : ''}</div></div>
-            <div class="card"><div class="stat-label">Lợi nhuận gộp Thực tế</div><div class="stat-val" style="color:var(--emerald)">${fmtVND(totalGrossProfit)}</div><div class="stat-sub">Đơn đã chốt giá</div></div>
-            <div class="card"><div class="stat-label">Lợi nhuận gộp Dự kiến</div><div class="stat-val" style="color:#d97706;">${fmtVND(totalGrossEst)}</div><div class="stat-sub">Tạm tính giá thị trường</div></div>
-            <div class="card"><div class="stat-label">Lợi nhuận ròng (Sau chi phí)</div><div class="stat-val" style="color:${netProfit>=0?'var(--emerald)':'var(--rose)'}">${fmtVND(netProfit)}</div><div class="stat-sub">Chi vận hành: ${fmtVND(opExpenses)}</div></div>
-            <div class="card"><div class="stat-label">Tồn Quỹ Thực Cầm</div><div class="stat-val">${fmtVND(cashBalance)}</div><div class="stat-sub">Quỹ tiền mặt công ty</div></div>
+            <div class="card"><div class="stat-label">Doanh thu (${sales2026Count} đơn)</div><div class="stat-val" style="color:var(--blue)">${maskVND(totalRev)}</div><div class="stat-sub">Dự kiến: ${maskVND(totalRevEst)}${openingDebtRev > 0 ? ` • Công nợ cũ: ${maskVND(openingDebtRev)}` : ''}</div></div>
+            <div class="card"><div class="stat-label">Lợi nhuận gộp Thực tế</div><div class="stat-val" style="color:var(--emerald)">${maskVND(totalGrossProfit)}</div><div class="stat-sub">Đơn đã chốt giá</div></div>
+            <div class="card"><div class="stat-label">Lợi nhuận gộp Dự kiến</div><div class="stat-val" style="color:#d97706;">${maskVND(totalGrossEst)}</div><div class="stat-sub">Tạm tính giá thị trường</div></div>
+            <div class="card"><div class="stat-label">Lợi nhuận ròng (Sau chi phí)</div><div class="stat-val" style="color:${netProfit>=0?'var(--emerald)':'var(--rose)'}">${maskVND(netProfit)}</div><div class="stat-sub">Chi vận hành: ${maskVND(opExpenses)}</div></div>
+            <div class="card"><div class="stat-label">Tồn Quỹ Thực Cầm</div><div class="stat-val">${maskVND(cashBalance)}</div><div class="stat-sub">Quỹ tiền mặt công ty</div></div>
           </div>
 
           <div class="grid-2">
