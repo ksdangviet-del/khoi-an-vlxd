@@ -511,6 +511,10 @@
           <label class="form-label">Mật khẩu</label>
           <input id="login-pass" type="password" class="input" required autocomplete="current-password" placeholder="Nhập mật khẩu..." />
         </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#334155;cursor:pointer;user-select:none;">
+          <input id="login-remember" type="checkbox" checked style="width:16px;height:16px;accent-color:var(--accent);" />
+          <span>Ghi nhớ đăng nhập (mở lại app không cần nhập MK)</span>
+        </label>
         <div id="login-err" role="alert" style="display:none; color:var(--rose); font-size:12px; font-weight:600;"></div>
         <button type="submit" class="btn btn-primary" style="width:100%; padding:10px;">🔐 Đăng nhập an toàn</button>
       </form>
@@ -1390,10 +1394,46 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       return true;
     }
 
-    function _completeUserSignIn(user) {
+    const SAVE_SESSION_KEY = 'ka_saved_session_v1';
+    function _saveRememberSession(user) {
+      try {
+        const chk = document.getElementById('login-remember');
+        if (chk && !chk.checked) {
+          localStorage.removeItem(SAVE_SESSION_KEY);
+          return;
+        }
+        localStorage.setItem(SAVE_SESSION_KEY, JSON.stringify({
+          id: user.id,
+          username: user.username,
+          ts: Date.now()
+        }));
+      } catch (e) {}
+    }
+
+    function restoreSavedSessionOnBoot() {
+      if (state.currentUser || state._explicitLoggedOut) return false;
+      try {
+        const raw = localStorage.getItem(SAVE_SESSION_KEY);
+        if (!raw) return false;
+        const saved = JSON.parse(raw);
+        if (!saved || !saved.username) return false;
+        const u = (state.data && state.data.users || []).find(x =>
+          (x.username || '').toLowerCase() === String(saved.username).toLowerCase()
+        );
+        if (!u) return false;
+        _completeUserSignIn(u, true);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function _completeUserSignIn(user, isAutoRestore) {
+      state._explicitLoggedOut = false;
       state.currentUser = user;
       state.branch = user.scope === 'all' ? 'all' : user.scope;
       state.posBranch = user.scope === 'cn' ? 'cn' : 'hq';
+      if (!isAutoRestore) _saveRememberSession(user);
 
       const firstAllowed = ALL_NAVS.find(n => hasPerm(user, n.perm));
       state.tab = firstAllowed ? firstAllowed.id : 'overview';
@@ -1487,8 +1527,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     }
 
     function logout() {
+      state._explicitLoggedOut = true;
       state.currentUser = null;
       state.sbSession = null;
+      try { localStorage.removeItem(SAVE_SESSION_KEY); } catch (e) {}
       if (_sb && _sb.auth) _sb.auth.signOut().catch(() => {});
       document.getElementById('app-shell').style.display = 'none';
       document.getElementById('login-screen').style.display = 'flex';
@@ -10020,7 +10062,37 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         _sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
         try {
           const sessRes = await _sb.auth.getSession();
-          if (sessRes && sessRes.data && sessRes.data.session) state.sbSession = sessRes.data.session;
+          if (sessRes && sessRes.data && sessRes.data.session && !state._explicitLoggedOut) {
+            state.sbSession = sessRes.data.session;
+            const { data: prof } = await _sb.from('user_profiles').select('*').eq('user_id', sessRes.data.session.user.id).maybeSingle();
+            if (prof) {
+              const authUser = {
+                id: prof.user_id,
+                username: prof.username || '',
+                name: prof.name || prof.username || '',
+                role: prof.role || 'staff',
+                scope: prof.scope || 'all',
+                custScope: prof.cust_scope || 'all',
+                perms: prof.perms || { overview: true }
+              };
+              if (prof.role === 'customer') {
+                const { data: portalData } = await _sb.rpc('get_customer_portal_data');
+                state.data.purchases = []; state.data.purchaseReturns = [];
+                state.data.employees = []; state.data.empAttendance = {};
+                state.data.auditLogs = []; state.data.products = []; state.data.users = [];
+                if (portalData) {
+                  state.data.customers = portalData.customers || [];
+                  state.data.sales = portalData.sales || [];
+                  state.data.cashbook = portalData.cashbook || [];
+                  state.data.contracts = portalData.contracts || [];
+                }
+                _completeUserSignIn(authUser, true);
+                return;
+              } else if (!state.currentUser) {
+                _completeUserSignIn(authUser, true);
+              }
+            }
+          }
         } catch (e) {}
         _setCloudStatus('☁ Đang tải dữ liệu...', '#fef08a');
         const { data, error } = await _sb.from('app_store').select('key, data, updated_at');
@@ -10110,6 +10182,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       const ql = document.getElementById('quick-login-box');
       if (ql) ql.style.display = 'block';
     }
+    restoreSavedSessionOnBoot();
     setTimeout(initCloudSync, 100);
 </script>
 </body>
