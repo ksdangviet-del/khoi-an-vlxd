@@ -3139,7 +3139,7 @@
         const pCode = generateUniqueCode('PN', state.data.purchases);
         state.data.purchases.unshift({
           id: 'pn' + Date.now() + Math.random(), code: pCode,
-          date: todayStr, branch: state.posBranch, supplier: sup,
+          date: todayStr, branch: state.posBranch, supplier: sup, importType: 'Chi nhánh',
           items, total: 0, paid: 0, linkedSaleId: newOrderId, linkedSaleCode: newOrderCode,
           note: `Tự động từ đơn bán ${newOrderCode} (Chờ KT chốt giá)`
         });
@@ -5929,8 +5929,12 @@
                   <span style="font-size:11px;color:var(--muted);font-weight:600;">Đến:</span><input type="date" class="input" style="width:auto;" value="${state.purTo || ''}" onchange="state.purTo=this.value;renderMain()" />
                   ${(() => {
                     const pList = (state.data.purchases || []).filter(p => state.branch === 'all' || p.branch === state.branch);
+                    const whCount = pList.filter(p => p.importType === 'Nhập kho' || p.importType === 'Có nhập kho').length;
                     const mpCount = pList.filter(p => (p.items||[]).some(it => (it.price||0) <= 0)).length;
-                    return `<button class="btn btn-sm ${state.purMissingPriceOnly?'btn-primary':'btn-outline'}" style="${state.purMissingPriceOnly?'background:#d97706;border-color:#d97706;':'color:#b45309;border-color:#fcd34d;background:#fffbeb;'}" onclick="state.purMissingPriceOnly=!state.purMissingPriceOnly;renderMain()">Chờ bổ sung giá (${mpCount})</button>`;
+                    return `
+                      <button class="btn btn-sm ${state.purWarehouseOnly?'btn-primary':'btn-outline'}" style="${state.purWarehouseOnly?'background:#059669;border-color:#059669;':'color:#047857;border-color:#6ee7b7;background:#ecfdf5;'}" onclick="state.purWarehouseOnly=!state.purWarehouseOnly;renderMain()">Nhập kho (${whCount})</button>
+                      <button class="btn btn-sm ${state.purMissingPriceOnly?'btn-primary':'btn-outline'}" style="${state.purMissingPriceOnly?'background:#d97706;border-color:#d97706;':'color:#b45309;border-color:#fcd34d;background:#fffbeb;'}" onclick="state.purMissingPriceOnly=!state.purMissingPriceOnly;renderMain()">Chờ bổ sung giá (${mpCount})</button>
+                    `;
                   })()}
                 </div>
               </div>
@@ -5946,8 +5950,9 @@
                         (psf === 'all' || p.supplier === psf) &&
                         (!state.purFrom || (p.date || '') >= state.purFrom) &&
                         (!state.purTo || (p.date || '') <= state.purTo) &&
+                        (!state.purWarehouseOnly || p.importType === 'Nhập kho' || p.importType === 'Có nhập kho') &&
                         (!state.purMissingPriceOnly || (p.items||[]).some(it => (it.price||0) <= 0)) &&
-                        (!pq || removeAccents(`${p.code} ${p.supplier} ${(p.items||[]).map(i=>i.name).join(' ')}`).includes(pq))
+                        (!pq || removeAccents(`${p.code} ${p.supplier} ${p.importType || ''} ${(p.items||[]).map(i=>i.name).join(' ')}`).includes(pq))
                       );
                       if (pList.length === 0) return '<tr><td colspan="7" class="text-center" style="padding:20px;color:var(--muted)">Chưa có phiếu nhập/trả hàng nào phù hợp.</td></tr>';
                       const sumTot = pList.reduce((s, p) => s + (p.total || 0), 0);
@@ -5956,11 +5961,16 @@
                       const slicedP = pList.slice(0, pLim);
                       return slicedP.map(p => {
                         const hasZero = (p.items||[]).some(it => (it.price||0) <= 0);
+                        const isWh = p.importType === 'Nhập kho';
+                        const isMixWh = p.importType === 'Có nhập kho';
+                        const whBadge = isWh
+                          ? ' <span style="font-size:10px;background:#dcfce7;color:#15803d;padding:1px 5px;border-radius:4px;font-weight:700;">Nhập kho</span>'
+                          : (isMixWh ? ' <span style="font-size:10px;background:#ecfdf5;color:#047857;padding:1px 5px;border-radius:4px;font-weight:700;border:1px solid #a7f3d0;">Có nhập kho</span>' : '');
                         const debt = (p.total || 0) - (p.paid || 0);
                         return `<tr>
-                          <td style="font-family:monospace;font-weight:600;color:${p.type==='return'?'var(--rose)':'var(--blue)'};">${p.code}${p.type==='return'?' <span style="font-size:10px;background:#fee2e2;color:#b91c1c;padding:1px 5px;border-radius:4px;">Trả NCC</span>':''}${hasZero?'<span style="font-size:10px;background:#fef3c7;color:#b45309;padding:1px 5px;border-radius:4px;font-weight:700;">Chưa có giá</span>':''}</td>
+                          <td style="font-family:monospace;font-weight:600;color:${p.type==='return'?'var(--rose)':'var(--blue)'};">${p.code}${whBadge}${p.type==='return'?' <span style="font-size:10px;background:#fee2e2;color:#b91c1c;padding:1px 5px;border-radius:4px;">Trả NCC</span>':''}${hasZero?' <span style="font-size:10px;background:#fef3c7;color:#b45309;padding:1px 5px;border-radius:4px;font-weight:700;">Chờ bổ sung giá</span>':''}</td>
                           <td style="white-space:nowrap;">${fmtDateVN(p.date)}</td>
-                          <td><strong>${p.supplier}</strong><div style="font-size:11px;color:#334155;margin-top:2px;">${(p.items||[]).map(i=>`${i.name || 'SP'} (<b>${i.qty}</b> × ${fmtVND(i.price)})`).join(', ')}</div></td>
+                          <td><strong>${p.supplier}</strong>${p.transporter ? ` <span style="font-size:11px;color:#64748b;">• ${p.transporter}</span>` : ''}<div style="font-size:11px;color:#334155;margin-top:2px;">${(p.items||[]).map(i=>`${i.name || 'SP'}${isMixWh && i.importType==='Nhập kho' ? ' <span style="font-size:9.5px;background:#dcfce7;color:#15803d;padding:0 4px;border-radius:3px;font-weight:700;">NK</span>' : ''} (<b>${i.qty}</b> × ${fmtVND(i.price)})`).join(', ')}</div></td>
                           <td class="text-right" style="font-weight:600;color:var(--blue)">${fmtVND(p.total || 0)}</td>
                           <td class="text-right" style="color:var(--emerald)">${fmtVND(p.paid || 0)}</td>
                           <td class="text-right" style="font-weight:700;color:${debt>0?'var(--rose)':'var(--emerald)'}">${fmtVND(debt)}</td>
@@ -6370,7 +6380,7 @@
           state.editingPurchaseId = null;
         } else {
           const code = generateUniqueCode('PN', state.data.purchases);
-          state.data.purchases.unshift({ id: 'pn' + Date.now(), code, date: new Date().toISOString().slice(0, 10), branch, supplier, items: valid, total, paid, transporter, freight, freightPaid, loader, loading });
+          state.data.purchases.unshift({ id: 'pn' + Date.now(), code, date: new Date().toISOString().slice(0, 10), branch, supplier, importType: 'Nhập kho', items: valid.map(r => ({ ...r, importType: 'Nhập kho' })), total, paid, transporter, freight, freightPaid, loader, loading });
           logAudit('Nhập hàng', `${code} - ${supplier} (${valid.length} SP, ${fmtVND(total)})`);
           showToast(`Đã lưu phiếu nhập ${code}!`);
         }
@@ -6478,6 +6488,14 @@
                         const ea = ((state.data.empAttendance || {})[month] || {})[e.id] || { days: {}, pts: {} };
                         const dv = ea.days ? ea.days[curD] : undefined;
                         const pv = Number((ea.pts && ea.pts[curD]) || 0);
+                        if (e.fixedSalary) {
+                          return `<div style="border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;background:#f8fafc;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                              <div><strong>${e.name}</strong> <span style="font-size:11px;color:var(--muted);">(${e.dept})</span></div>
+                              <span style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">Lương cố định • ${fmtVND(e.baseSalary || 0)}</span>
+                            </div>
+                          </div>`;
+                        }
                         return `<div style="border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;background:#fff;">
                           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
                             <div><strong>${e.name}</strong> <span style="font-size:11px;color:var(--muted);">(${e.dept})</span></div>
@@ -6518,6 +6536,21 @@
                   <tbody>
                     ${emps.map(e => {
                       const c = calcRow(e);
+                      if (e.fixedSalary) {
+                        return `
+                        <tr style="border-bottom:2px solid #cbd5e1;background:#f8fafc;">
+                          <td style="position:sticky;left:0;background:#f8fafc;z-index:1;border-right:1px solid var(--border);">
+                            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:4px;">
+                              <div><strong>${e.name}</strong><div style="font-size:10px;color:var(--muted)">${e.dept}</div></div>
+                              <button type="button" title="Xóa nhân viên" onclick="deleteEmployee('${e.id}')" style="border:none;background:none;color:#ef4444;cursor:pointer;font-size:13px;line-height:1;padding:0 2px;">×</button>
+                            </div>
+                          </td>
+                          <td colspan="${daysInMonth}" class="text-center" style="padding:8px;color:#1d4ed8;font-weight:600;background:#f8fafc;">
+                            <span style="display:inline-block;padding:2px 10px;border-radius:999px;background:#eff6ff;border:1px solid #bfdbfe;">Lương cố định tháng — Không cần chấm công</span>
+                          </td>
+                          <td class="text-right" style="font-weight:700;color:#1d4ed8;white-space:nowrap;">${fmtVND(e.baseSalary || 0)}</td>
+                        </tr>`;
+                      }
                       return `
                         <tr>
                           <td rowspan="2" style="position:sticky;left:0;background:#fff;z-index:1;border-right:1px solid var(--border);">
