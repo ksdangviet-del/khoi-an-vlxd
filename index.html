@@ -4800,10 +4800,434 @@
       });
     }
 
+    // ==========================================
+    // BƯỚC 1: CHẠY THẬT, SAO LƯU JSON & NHẬP EXCEL/CSV
+    // ==========================================
+    function exportBackupJSON() {
+      const payload = {
+        app: 'KhoiAnVLXD_Pro',
+        exportedAt: new Date().toISOString(),
+        data: state.data
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+      a.href = URL.createObjectURL(blob);
+      a.download = `KhoiAnVLXD_Backup_${stamp}.json`;
+      a.click();
+      logAudit('Sao lưu dữ liệu', `Xuất file JSON (${(state.data.sales||[]).length} đơn bán, ${(state.data.purchases||[]).length} phiếu nhập)`);
+      saveData();
+      showToast('Đã tải file sao lưu toàn bộ dữ liệu (.json)!');
+    }
+
+    function importBackupJSON(inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const parsed = JSON.parse(String(ev.target.result || ''));
+          const candidate = (parsed && parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed;
+          if (!candidate || !Array.isArray(candidate.products) || !Array.isArray(candidate.users)) {
+            return showToast('File sao lưu không đúng định dạng Khởi An VLXD!');
+          }
+          const summary = `${(candidate.sales||[]).length} đơn bán, ${(candidate.purchases||[]).length} phiếu nhập, ${candidate.products.length} hàng hoá, ${(candidate.customers||[]).length} khách hàng`;
+          askConfirmDelete(`Khôi phục toàn bộ dữ liệu từ file "${file.name}" (${summary})? Dữ liệu hiện tại sẽ được thay thế.`, () => {
+            state.data = candidate;
+            const me = state.currentUser ? state.data.users.find(u => u.username === state.currentUser.username) : null;
+            if (me) state.currentUser = me;
+            logAudit('Khôi phục dữ liệu', `Từ file ${file.name} (${summary})`);
+            window._allowForceShrinkSync = true;
+            saveData();
+            if (typeof pushChangedKeysToCloud === 'function') pushChangedKeysToCloud(true, true);
+            renderMain();
+            showToast('Đã khôi phục toàn bộ dữ liệu thành công!');
+          }, 'Xác nhận Khôi phục Sao lưu', 'Khôi phục ngay');
+        } catch (err) {
+          showToast('Không đọc được file JSON (file lỗi hoặc sai định dạng)!');
+        } finally {
+          inputEl.value = '';
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function openProductionResetModal() {
+      if (!hasPerm(state.currentUser, 'admin')) return showToast('Chỉ Admin mới có quyền khởi tạo chạy thật!');
+      const today = new Date().toISOString().slice(0, 10);
+      const d = state.data || {};
+      document.getElementById('print-area').innerHTML = `
+        <div style="padding-right:68px;margin-bottom:12px;">
+          <h3 style="margin:0;font-size:16.5px;color:#9f1239;">🚀 Khởi Tạo Chạy Thật / Dọn Dữ Liệu Mẫu</h3>
+          <div style="font-size:12px;color:#64748b;margin-top:3px;">Xóa các chứng từ thử nghiệm để bắt đầu kỳ kinh doanh chính thức, vẫn giữ danh mục gốc tùy chọn.</div>
+        </div>
+        <div style="background:#fff1f2;border:1px solid #fecdd3;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#881337;margin-bottom:12px;">
+          <div><strong>Dữ liệu giao dịch sẽ dọn sạch:</strong> ${(d.sales||[]).length} đơn bán • ${(d.purchases||[]).length} phiếu nhập • ${(d.purchaseReturns||[]).length} phiếu trả • ${(d.cashbook||[]).length} phiếu quỹ • ${(d.contracts||[]).length} hợp đồng.</div>
+          <div style="margin-top:8px;"><button type="button" class="btn btn-outline btn-sm" onclick="exportBackupJSON()">💾 Tải file Sao Lưu (.json) ngay trước khi dọn</button></div>
+        </div>
+        <div style="display:grid;gap:8px;font-size:13px;margin-bottom:12px;background:#f8fafc;padding:10px 12px;border-radius:10px;border:1px solid #e2e8f0;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input id="pr-keep-prods" type="checkbox" checked /> <span>Giữ Danh mục Hàng hoá (${(d.products||[]).length} mã) & Giá</span></label>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding-left:22px;color:#475569;"><input id="pr-reset-stock" type="checkbox" /> <span>Đặt tồn kho tất cả hàng hoá về <b>0</b> để nhập lại tồn đầu kỳ</span></label>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input id="pr-keep-custs" type="checkbox" checked /> <span>Giữ Danh sách Khách hàng (${(d.customers||[]).length}) & Nhóm KH</span></label>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input id="pr-keep-sups" type="checkbox" checked /> <span>Giữ Nhà cung cấp (${(d.suppliers||[]).length}) & Nhân viên (${(d.employees||[]).length})</span></label>
+        </div>
+        <div class="form-2" style="margin-bottom:12px;">
+          <div>
+            <label class="form-label" for="pr-open-date">Ngày bắt đầu mở sổ</label>
+            <input id="pr-open-date" type="date" class="input" value="${today}" />
+          </div>
+          <div>
+            <label class="form-label" for="pr-open-cash">Số dư Quỹ đầu kỳ (₫, để 0 nếu không nhập)</label>
+            <input id="pr-open-cash" type="text" inputmode="numeric" class="input" value="0" oninput="formatMoneyEl(this)" />
+          </div>
+        </div>
+        <div style="margin-bottom:10px;">
+          <label class="form-label" for="pr-confirm-text">Gõ chính xác <strong>CHAY THAT</strong> để xác nhận dọn dữ liệu</label>
+          <input id="pr-confirm-text" class="input" placeholder="Gõ: CHAY THAT" autocomplete="off" />
+        </div>
+        <div id="pr-err" role="alert" style="display:none;color:var(--danger);font-size:12px;font-weight:600;margin-bottom:8px;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('invoice-modal').classList.remove('open')">Hủy</button>
+          <button type="button" class="btn btn-rose" onclick="executeProductionReset()">🚀 Xác nhận Khởi tạo Chạy Thật</button>
+        </div>
+      `;
+      document.getElementById('invoice-modal').classList.add('open');
+    }
+
+    function executeProductionReset() {
+      if (!hasPerm(state.currentUser, 'admin')) return showToast('Chỉ Admin mới có quyền!');
+      const txtEl = document.getElementById('pr-confirm-text');
+      const errEl = document.getElementById('pr-err');
+      const val = (txtEl ? txtEl.value : '').trim().toUpperCase();
+      if (val !== 'CHAY THAT') {
+        if (errEl) { errEl.textContent = 'Vui lòng gõ đúng chữ "CHAY THAT" để xác nhận!'; errEl.style.display = 'block'; }
+        if (txtEl) { txtEl.setAttribute('aria-invalid', 'true'); txtEl.focus(); }
+        return;
+      }
+      const keepProds = document.getElementById('pr-keep-prods') ? document.getElementById('pr-keep-prods').checked : true;
+      const resetStock = document.getElementById('pr-reset-stock') ? document.getElementById('pr-reset-stock').checked : false;
+      const keepCusts = document.getElementById('pr-keep-custs') ? document.getElementById('pr-keep-custs').checked : true;
+      const keepSups = document.getElementById('pr-keep-sups') ? document.getElementById('pr-keep-sups').checked : true;
+      const openDate = (document.getElementById('pr-open-date') ? document.getElementById('pr-open-date').value : '') || new Date().toISOString().slice(0, 10);
+      const openCash = parseMoney(document.getElementById('pr-open-cash') ? document.getElementById('pr-open-cash').value : '0');
+
+      const d = state.data;
+      if (!keepProds) d.products = [];
+      else if (resetStock) (d.products || []).forEach(p => { p.stockHQ = 0; p.stockCN = 0; });
+      if (!keepCusts) { d.customers = []; }
+      if (!keepSups) { d.suppliers = []; d.employees = []; }
+
+      d.sales = [];
+      d.purchases = [];
+      d.purchaseReturns = [];
+      d.contracts = [];
+      d.cashbook = openCash > 0 ? [{
+        id: 'cb_open_' + Date.now(), type: 'in', category: 'Công ty', branch: 'hq',
+        date: openDate, staff: state.currentUser ? state.currentUser.name : 'Anh Việt',
+        amount: openCash, content: 'Số dư Quỹ tiền mặt đầu kỳ chạy thật', note: 'Khởi tạo chạy thật'
+      }] : [];
+      d.empAttendance = {};
+      d.notifications = [];
+      d.lockedMonths = [];
+      d.auditLogs = [{
+        id: 'a' + Date.now(),
+        time: new Date().toLocaleString('vi-VN'),
+        user: state.currentUser ? state.currentUser.name : 'Admin',
+        action: 'Khởi tạo chạy thật',
+        detail: `Dọn dữ liệu mẫu • Giữ SP: ${keepProds?'Có':'Không'}${resetStock?' (Tồn=0)':''} • Giữ KH: ${keepCusts?'Có':'Không'} • Quỹ đầu kỳ: ${fmtVND(openCash)}`
+      }];
+      state.posCart = []; state.impDraft = []; state.editingSaleId = null; state.editingPurchaseId = null;
+      document.getElementById('invoice-modal').classList.remove('open');
+      window._allowForceShrinkSync = true;
+      saveData();
+      if (typeof pushChangedKeysToCloud === 'function') pushChangedKeysToCloud(true, true);
+      renderMain();
+      showToast('🚀 Hệ thống đã sẵn sàng Chạy Thật!');
+    }
+
+    // NHẬP DANH MỤC TỪ EXCEL (.xlsx/.xls) HOẶC CSV
+    let _excelImportState = { type: 'products', fileName: '', rows: [], stats: null };
+    function parseCSVText(text) {
+      const clean = String(text || '').replace(/^\uFEFF/, '');
+      const rows = [];
+      let cur = [], val = '', inQ = false;
+      for (let i = 0; i < clean.length; i++) {
+        const ch = clean[i], nx = clean[i + 1];
+        if (inQ) {
+          if (ch === '"' && nx === '"') { val += '"'; i++; }
+          else if (ch === '"') { inQ = false; }
+          else { val += ch; }
+        } else {
+          if (ch === '"') inQ = true;
+          else if (ch === ',' || ch === ';') { cur.push(val.trim()); val = ''; }
+          else if (ch === '\n' || ch === '\r') {
+            if (ch === '\r' && nx === '\n') i++;
+            cur.push(val.trim());
+            if (cur.some(c => c !== '')) rows.push(cur);
+            cur = []; val = '';
+          } else { val += ch; }
+        }
+      }
+      if (val !== '' || cur.length) { cur.push(val.trim()); if (cur.some(c => c !== '')) rows.push(cur); }
+      if (rows.length < 2) return [];
+      const headers = rows[0].map(h => h.trim());
+      return rows.slice(1).map(r => {
+        const obj = {};
+        headers.forEach((h, idx) => { if (h) obj[h] = r[idx] !== undefined ? r[idx] : ''; });
+        return obj;
+      });
+    }
+    function ensureXLSXLoaded(cb) {
+      if (window.XLSX) return cb(null, window.XLSX);
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+      sc.onload = () => cb(null, window.XLSX);
+      sc.onerror = () => cb(new Error('Không tải được thư viện đọc .xlsx (kiểm tra mạng hoặc xuất file sang .csv UTF-8).'));
+      document.head.appendChild(sc);
+    }
+    function _pickRowCol(row, aliases) {
+      const keys = Object.keys(row || {});
+      for (const k of keys) {
+        const nk = removeAccents(k).replace(/[^a-z0-9]/g, '');
+        if (aliases.some(a => nk === a || nk.includes(a))) {
+          const v = row[k];
+          if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
+        }
+      }
+      return '';
+    }
+    function _parseNumCell(v) {
+      if (typeof v === 'number') return v;
+      const cleaned = String(v || '0').replace(/[^0-9.-]/g, '');
+      return Number(cleaned) || 0;
+    }
+    function _normalizeExcelRows(type, rawRows) {
+      const mapped = [];
+      let added = 0, updated = 0;
+      if (type === 'products') {
+        rawRows.forEach(r => {
+          const name = _pickRowCol(r, ['tenhang', 'tensanpham', 'ten', 'name']);
+          if (!name) return;
+          const code = _pickRowCol(r, ['mahang', 'ma', 'code']);
+          const unit = _pickRowCol(r, ['dvt', 'donvitinh', 'donvi', 'unit']) || 'cái';
+          const category = _pickRowCol(r, ['nhomhang', 'nhom', 'category']) || 'Khác';
+          const cost = _parseNumCell(_pickRowCol(r, ['gianhap', 'giavon', 'cost']));
+          const retail = _parseNumCell(_pickRowCol(r, ['giaban', 'giathitruong', 'retail']));
+          const stockHQ = _parseNumCell(_pickRowCol(r, ['tontruso', 'tonhq', 'tonkho', 'stockhq']));
+          const stockCN = _parseNumCell(_pickRowCol(r, ['tonchinhanh', 'toncn', 'stockcn']));
+          const minStock = _parseNumCell(_pickRowCol(r, ['tontoithieu', 'dinhmuc', 'minstock']));
+          const ex = (state.data.products || []).find(p => (code && (p.code || '').toLowerCase() === code.toLowerCase()) || (p.name || '').trim().toLowerCase() === name.toLowerCase());
+          if (ex) updated++; else added++;
+          mapped.push({ code, name, unit, category, cost, retail, stockHQ, stockCN, minStock, _isUpdate: !!ex });
+        });
+      } else if (type === 'customers') {
+        rawRows.forEach(r => {
+          const name = _pickRowCol(r, ['tenkhachhang', 'tenkh', 'khachhang', 'name']);
+          if (!name) return;
+          const code = _pickRowCol(r, ['makh', 'ma', 'code']);
+          const group = _pickRowCol(r, ['nhomkh', 'nhom', 'group']) || 'Chủ nhà';
+          const phone = _pickRowCol(r, ['sdt', 'dienthoai', 'phone']);
+          const address = _pickRowCol(r, ['diachi', 'address']);
+          const project = _pickRowCol(r, ['congtrinh', 'project']);
+          const cccd = _pickRowCol(r, ['cccd', 'cmnd']);
+          const status = _pickRowCol(r, ['trangthai', 'status']) || 'Đang thi công';
+          const ex = (state.data.customers || []).find(k => (code && (k.code || '').toLowerCase() === code.toLowerCase()) || (k.name || '').trim().toLowerCase() === name.toLowerCase());
+          if (ex) updated++; else added++;
+          mapped.push({ code, name, group, phone, address, project, cccd, status, _isUpdate: !!ex });
+        });
+      } else {
+        rawRows.forEach(r => {
+          const name = _pickRowCol(r, ['tenncc', 'tennhacungcap', 'doitac', 'ten', 'name']);
+          if (!name) return;
+          const code = _pickRowCol(r, ['mancc', 'ma', 'code']);
+          const group = _pickRowCol(r, ['nhomncc', 'nhom', 'group']) || 'Đại lý cấp 1';
+          const phone = _pickRowCol(r, ['sdt', 'dienthoai', 'phone']);
+          const ex = (state.data.suppliers || []).find(s => (code && (s.code || '').toLowerCase() === code.toLowerCase()) || (s.name || '').trim().toLowerCase() === name.toLowerCase());
+          if (ex) updated++; else added++;
+          mapped.push({ code, name, group, phone, _isUpdate: !!ex });
+        });
+      }
+      return { mapped, added, updated };
+    }
+    function downloadSampleImportCSV(type) {
+      let csv = '\uFEFF';
+      let fname = 'Mau_Nhap.csv';
+      if (type === 'products') {
+        fname = 'Mau_HangHoa_KhoiAn.csv';
+        csv += 'Mã hàng,Tên hàng hoá,ĐVT,Nhóm hàng,Giá nhập,Giá bán,Tồn Trụ sở,Tồn Chi nhánh,Tồn tối thiểu\n' +
+               'SP-M01,Xi măng Bút Sơn PCB40,tấn,Xi măng,1580000,1720000,25,10,5\n' +
+               'SP-M02,Thép Hòa Phát D12,cây,Thép,152000,168000,120,60,20\n';
+      } else if (type === 'customers') {
+        fname = 'Mau_KhachHang_KhoiAn.csv';
+        csv += 'Mã KH,Tên khách hàng,Nhóm KH,SĐT,Địa chỉ,Công trình,CCCD,Trạng thái\n' +
+               'KH-M01,Anh Minh Khu 4,Chủ nhà,0912345678,Khu 4 P. Hà An,Nhà 3 tầng,022090123456,Đang thi công\n';
+      } else {
+        fname = 'Mau_NhaCungCap_KhoiAn.csv';
+        csv += 'Mã NCC,Tên nhà cung cấp,Nhóm NCC,SĐT\n' +
+               'NCC-M01,Tổng kho Thép Quảng Ninh,Đại lý cấp 1,0987654321\n';
+      }
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fname;
+      a.click();
+      showToast(`Đã tải file mẫu ${fname}!`);
+    }
+    function openExcelImportModal(defaultType) {
+      if (defaultType && _excelImportState.type !== defaultType) {
+        _excelImportState = { type: defaultType, fileName: '', rows: [], stats: null };
+      }
+      const t = _excelImportState.type || 'products';
+      const preview = _excelImportState.rows || [];
+      const stats = _excelImportState.stats;
+      document.getElementById('print-area').innerHTML = `
+        <div style="padding-right:68px;margin-bottom:12px;">
+          <h3 style="margin:0;font-size:16px;color:#0f172a;">📥 Nhập Danh Mục Từ Excel / CSV</h3>
+          <div style="font-size:12px;color:#64748b;margin-top:2px;">Hỗ trợ file <b>.xlsx, .xls, .csv</b> — tự nhận diện cột tiếng Việt, xem trước rồi mới lưu.</div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
+          <select id="imp-xl-type" class="select" style="width:auto;" onchange="_excelImportState={type:this.value,fileName:'',rows:[],stats:null};openExcelImportModal(this.value);">
+            <option value="products" ${t==='products'?'selected':''}>Danh mục Hàng hoá & Giá</option>
+            <option value="customers" ${t==='customers'?'selected':''}>Danh sách Khách hàng</option>
+            <option value="suppliers" ${t==='suppliers'?'selected':''}>Nhà cung cấp / Đối tác</option>
+          </select>
+          <button type="button" class="btn btn-outline btn-sm" onclick="downloadSampleImportCSV('${t}')">⬇ Tải file mẫu Excel/CSV</button>
+          <label class="btn btn-primary btn-sm" style="cursor:pointer;">📂 Chọn file Excel / CSV<input id="imp-xl-file" type="file" accept=".xlsx,.xls,.csv" style="display:none;" onchange="handleExcelImportFile(this)" /></label>
+        </div>
+        <div id="imp-xl-err" role="alert" style="display:none;color:var(--danger);font-size:12px;font-weight:600;margin-bottom:8px;"></div>
+        ${stats ? `
+          <div style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:8px 12px;border-radius:8px;font-size:12.5px;margin-bottom:10px;">
+            File <b>${_excelImportState.fileName}</b>: Đọc được <b>${preview.length}</b> dòng (<b>+${stats.added}</b> thêm mới • <b>${stats.updated}</b> cập nhật dòng cũ).
+          </div>
+          <div style="max-height:42vh;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:12px;">
+            <table style="width:100%;border-collapse:collapse;font-size:12px;">
+              <thead><tr><th>Trạng thái</th><th>Mã</th><th>Tên</th><th>${t==='products'?'ĐVT / Nhóm':'Nhóm / SĐT'}</th><th>${t==='products'?'Giá nhập / Bán':'Chi tiết'}</th></tr></thead>
+              <tbody>
+                ${preview.slice(0, 12).map(r => `<tr>
+                  <td><span class="badge" style="background:${r._isUpdate?'#eff6ff;color:#1d4ed8':'#dcfce7;color:#15803d'};">${r._isUpdate?'Cập nhật':'Thêm mới'}</span></td>
+                  <td style="font-family:monospace;">${r.code || 'Tự động'}</td>
+                  <td><strong>${r.name}</strong></td>
+                  <td>${t==='products' ? `${r.unit} • ${r.category}` : `${r.group}${r.phone?' • '+r.phone:''}`}</td>
+                  <td>${t==='products' ? `${fmtVND(r.cost)} / ${fmtVND(r.retail)}` : (r.address || r.project || '—')}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="btn btn-outline" onclick="_excelImportState={type:'${t}',fileName:'',rows:[],stats:null};document.getElementById('invoice-modal').classList.remove('open')">Hủy</button>
+            <button type="button" class="btn btn-emerald" onclick="confirmExcelImport()">✅ Xác nhận Nhập (${preview.length} dòng)</button>
+          </div>
+        ` : `<div class="ka-empty-state" style="border:1px dashed #cbd5e1;border-radius:10px;"><strong>Chưa chọn file dữ liệu</strong><p>Tải file mẫu hoặc chọn sẵn file Excel (.xlsx) / CSV danh mục của công ty.</p></div>`}
+      `;
+      document.getElementById('invoice-modal').classList.add('open');
+    }
+    function handleExcelImportFile(inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const type = (document.getElementById('imp-xl-type') && document.getElementById('imp-xl-type').value) || _excelImportState.type || 'products';
+      const errEl = document.getElementById('imp-xl-err');
+      const showErr = msg => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } else showToast(msg); };
+      const applyRaw = rawRows => {
+        const res = _normalizeExcelRows(type, rawRows);
+        if (!res.mapped.length) return showErr('Không tìm thấy cột dữ liệu hợp lệ (hãy tải file mẫu để đúng tên cột)!');
+        _excelImportState = { type, fileName: file.name, rows: res.mapped, stats: { added: res.added, updated: res.updated } };
+        openExcelImportModal(type);
+      };
+      if (/\.csv$/i.test(file.name)) {
+        const reader = new FileReader();
+        reader.onload = ev => applyRaw(parseCSVText(ev.target.result));
+        reader.readAsText(file, 'utf-8');
+      } else {
+        ensureXLSXLoaded((err, XLSX) => {
+          if (err) return showErr(err.message);
+          const reader = new FileReader();
+          reader.onload = ev => {
+            try {
+              const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+              const sheet = wb.Sheets[wb.SheetNames[0]];
+              const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+              applyRaw(rawRows);
+            } catch (e) { showErr('Lỗi đọc file Excel: ' + (e && e.message ? e.message : e)); }
+          };
+          reader.readAsArrayBuffer(file);
+        });
+      }
+    }
+    function confirmExcelImport() {
+      const { type, rows, fileName, stats } = _excelImportState;
+      if (!rows || !rows.length) return;
+      if (type === 'products') {
+        if (!state.data.products) state.data.products = [];
+        rows.forEach(r => {
+          const ex = state.data.products.find(p => (r.code && (p.code || '').toLowerCase() === r.code.toLowerCase()) || (p.name || '').trim().toLowerCase() === r.name.toLowerCase());
+          if (ex) {
+            if (r.unit) ex.unit = r.unit;
+            if (r.category) ex.category = r.category;
+            if (r.cost > 0) ex.cost = r.cost;
+            if (r.retail > 0) ex.retail = r.retail;
+            if (r.stockHQ > 0) ex.stockHQ = r.stockHQ;
+            if (r.stockCN > 0) ex.stockCN = r.stockCN;
+            if (r.minStock > 0) ex.minStock = r.minStock;
+          } else {
+            const code = r.code || ('SP-' + String(state.data.products.length + 1).padStart(3, '0'));
+            state.data.products.push({ id: 'p' + Date.now() + Math.random().toString(36).slice(2,5), code, name: r.name, unit: r.unit, category: r.category, cost: r.cost, retail: r.retail, wholesale: r.retail, stockHQ: r.stockHQ, stockCN: r.stockCN, minStock: r.minStock });
+          }
+        });
+      } else if (type === 'customers') {
+        if (!state.data.customers) state.data.customers = [];
+        if (!state.data.customerGroups) state.data.customerGroups = [];
+        rows.forEach(r => {
+          if (r.group && !state.data.customerGroups.includes(r.group)) state.data.customerGroups.push(r.group);
+          const ex = state.data.customers.find(k => (r.code && (k.code || '').toLowerCase() === r.code.toLowerCase()) || (k.name || '').trim().toLowerCase() === r.name.toLowerCase());
+          if (ex) {
+            if (r.group) ex.group = r.group;
+            if (r.phone) ex.phone = r.phone;
+            if (r.address) ex.address = r.address;
+            if (r.project) ex.project = r.project;
+            if (r.cccd) ex.cccd = r.cccd;
+            if (r.status) ex.status = r.status;
+          } else {
+            const code = r.code || generateUniqueCode('KH', state.data.customers);
+            state.data.customers.push({ id: 'kh' + Date.now() + Math.random().toString(36).slice(2,5), code, name: r.name, group: r.group, phone: r.phone, address: r.address, project: r.project, cccd: r.cccd, status: r.status, year: String(new Date().getFullYear()) });
+          }
+        });
+      } else {
+        if (!state.data.suppliers) state.data.suppliers = [];
+        rows.forEach(r => {
+          const ex = state.data.suppliers.find(s => (r.code && (s.code || '').toLowerCase() === r.code.toLowerCase()) || (s.name || '').trim().toLowerCase() === r.name.toLowerCase());
+          if (ex) {
+            if (r.group) ex.group = r.group;
+            if (r.phone) ex.phone = r.phone;
+          } else {
+            const code = r.code || generateUniqueCode('NCC', state.data.suppliers);
+            state.data.suppliers.push({ id: 'ncc' + Date.now() + Math.random().toString(36).slice(2,5), code, name: r.name, group: r.group, phone: r.phone });
+          }
+        });
+      }
+      logAudit('Nhập Excel/CSV', `${type} từ ${fileName} (+${stats.added} mới, ${stats.updated} cập nhật)`);
+      _excelImportState = { type, fileName: '', rows: [], stats: null };
+      document.getElementById('invoice-modal').classList.remove('open');
+      saveData(); renderMain();
+      showToast(`Đã nhập xong ${rows.length} dòng (+${stats.added} mới, ${stats.updated} cập nhật)!`);
+    }
+
     // 5. QUẢN LÝ PHÂN QUYỀN LINH HOẠT (ADMIN)
     function renderAdminPermissions(el) {
       el.innerHTML = `
         <div class="container">
+          <div class="card" style="border-color:#fecdd3;background:linear-gradient(135deg,#fff 0%,#fffafb 100%);">
+            <div class="card-header">
+              <span class="card-title">🚀 Khởi Tạo Chạy Thật, Sao Lưu & Nhập Excel</span>
+              <span style="font-size:11.5px;color:#64748b;">Chỉ Admin Việt truy cập</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <button type="button" class="btn btn-emerald btn-sm" onclick="exportBackupJSON()">💾 Sao lưu Toàn bộ (.json)</button>
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;">♻ Khôi phục từ file (.json)<input type="file" accept=".json,application/json" style="display:none;" onchange="importBackupJSON(this)" /></label>
+              <button type="button" class="btn btn-outline btn-sm" onclick="openExcelImportModal('products')">📥 Nhập Excel / CSV</button>
+              <button type="button" class="btn btn-rose btn-sm" onclick="openProductionResetModal()">🚀 Khởi tạo Chạy Thật / Dọn Dữ Liệu Mẫu</button>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-header"><span class="card-title">Thêm tài khoản mới</span></div>
             <div class="form-2">
@@ -6001,6 +6425,7 @@
               <div style="display:flex; flex-wrap:wrap; gap:8px;">
                 <button class="btn btn-outline" onclick="document.getElementById('kh-cols-modal').classList.add('open')">Tùy chọn cột</button>
                 <button class="btn btn-outline" onclick="openGroupManagerModal()">Nhóm KH</button>
+                <button class="btn btn-outline" onclick="openExcelImportModal('customers')">📥 Nhập Excel/CSV</button>
                 <button class="btn btn-primary" onclick="openAddCustomerModal()">+ Thêm khách hàng</button>
               </div>
             </div>
@@ -6350,7 +6775,7 @@
               <button class="btn btn-sm ${state.hhSubTab==='pricing'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.hhSubTab='pricing';renderMain()">${ico14('<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>')}Thiết lập giá</button>
               <button class="btn btn-sm ${state.hhSubTab==='stockcheck'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.hhSubTab='stockcheck';renderMain()">${ico14('<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>')}Kiểm kho</button>
             </div>
-            ${state.hhSubTab==='list' ? `<button class="btn btn-primary" onclick="document.getElementById('add-prod-modal').classList.add('open')">+ Thêm hàng hoá</button>` : ''}
+            ${state.hhSubTab==='list' ? `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline" onclick="openExcelImportModal('products')">📥 Nhập Excel/CSV</button><button class="btn btn-primary" onclick="document.getElementById('add-prod-modal').classList.add('open')">+ Thêm hàng hoá</button></div>` : ''}
           </div>
 
           <!-- Bộ lọc dùng chung -->
@@ -9184,13 +9609,14 @@
       _syncTimer = setTimeout(() => pushChangedKeysToCloud(false), 350);
     }
 
-    async function pushChangedKeysToCloud(forceAll = false) {
+    async function pushChangedKeysToCloud(forceAll = false, allowShrinkOverride = false) {
       if (!_sb || !state.data || !_cloudLoaded || _syncInFlight) return;
+      const allowShrink = !!(allowShrinkOverride || window._allowForceShrinkSync);
       const candidates = [];
       for (const k of SYNC_KEYS) {
         if (state.data[k] === undefined) continue;
         const val = state.data[k];
-        if (Array.isArray(val) && (_cloudCounts[k] || 0) >= 20 && val.length <= 5) {
+        if (!allowShrink && Array.isArray(val) && (_cloudCounts[k] || 0) >= 20 && val.length <= 5) {
           console.warn('Skip suspicious shrink push on key:', k, val.length, 'vs cloud', _cloudCounts[k]);
           continue;
         }
@@ -9206,7 +9632,7 @@
       let anyError = false;
       try {
         // Check remote updated_at for large list keys so two active devices don't blindly overwrite new entries
-        const mergeCheckKeys = candidates.map(c => c.key).filter(k => MERGE_ARRAY_KEYS.has(k));
+        const mergeCheckKeys = allowShrink ? [] : candidates.map(c => c.key).filter(k => MERGE_ARRAY_KEYS.has(k));
         if (mergeCheckKeys.length > 0) {
           const { data: meta } = await _sb.from('app_store').select('key, updated_at').in('key', mergeCheckKeys);
           if (meta) {
@@ -9247,6 +9673,7 @@
         anyError = true;
       } finally {
         _syncInFlight = false;
+        window._allowForceShrinkSync = false;
       }
 
       if (anyError) {
