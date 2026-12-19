@@ -3571,7 +3571,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                     <input id="pos-cust" list="pos-cust-list" class="input" value="${state.posForm ? state.posForm.cust : ''}" oninput="onPosCustomerSelect(this.value)" onchange="onPosCustomerSelect(this.value)" placeholder="Chọn hoặc gõ tên khách hàng..." />
                     <datalist id="pos-cust-list">
                       <option value="Khách lẻ"></option>
-                      ${customers.map(k => `<option value="${k.name}">${k.subName ? k.subName + ' — ' : ''}${k.address || k.code}</option>`).join('')}
+                      ${customers.filter(k => (k.status || 'Đang thi công') !== 'Hoàn thành').map(k => `<option value="${k.name}">${k.subName ? k.subName + ' — ' : ''}${k.address || k.code}</option>`).join('')}
                     </datalist>
                   </div>
                   <div class="form-2">
@@ -6921,34 +6921,87 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       renderKeepFocus('kh-search-input');
     }
 
+    function _normalizeCustomerStatuses(shouldSave) {
+      if (!state.data || !Array.isArray(state.data.customers)) return 0;
+      if (state.currentUser && state.currentUser.role === 'customer') return 0;
+      const openingNames = new Set();
+      (state.data.sales || []).forEach(s => {
+        if (s && s.isOpeningDebt && s.customer) openingNames.add(s.customer.trim().toLowerCase());
+      });
+      let changed = 0;
+      state.data.customers.forEach(k => {
+        if (!k || k._manualStatus) return;
+        const yr = parseInt(k.year || '2026', 10);
+        const key = (k.name || '').trim().toLowerCase();
+        const codeKey = (k.code || '').trim().toLowerCase();
+        const isLegacy = (!isNaN(yr) && yr < 2026) || openingNames.has(key) || (codeKey && openingNames.has(codeKey));
+        if (isLegacy && k.status !== 'Hoàn thành') {
+          k.status = 'Hoàn thành';
+          changed++;
+        }
+      });
+      if (changed > 0 && shouldSave && typeof saveData === 'function') {
+        saveData();
+      }
+      return changed;
+    }
+
+    function toggleCustomerStatus(id) {
+      const c = (state.data.customers || []).find(x => x.id === id);
+      if (!c) return;
+      const nextStatus = (c.status === 'Hoàn thành') ? 'Đang thi công' : 'Hoàn thành';
+      const promptMsg = nextStatus === 'Hoàn thành'
+        ? `Xác nhận chuyển "${c.name}" sang Hoàn thành? (Khách xác nhận công trình đã xong & công nợ thực tế sẽ chuyển sang cột Công nợ cũ)`
+        : `Xác nhận mở lại trạng thái "${c.name}" sang Đang thi công?`;
+      askConfirmDelete(promptMsg, () => {
+        c.status = nextStatus;
+        c._manualStatus = true;
+        logAudit('Đổi trạng thái KH', `${c.name} -> ${nextStatus}`);
+        saveData();
+        renderMain();
+        showToast(nextStatus === 'Hoàn thành'
+          ? `Đã chuyển "${c.name}" sang Hoàn thành (Công nợ chuyển sang Công nợ cũ)!`
+          : `Đã chuyển "${c.name}" về Đang thi công!`);
+      }, 'Xác nhận đổi trạng thái', nextStatus === 'Hoàn thành' ? 'Chốt Hoàn thành' : 'Mở lại thi công');
+    }
+
     function renderCustomers(el) {
       const list = state.data.customers || [];
       if (!state.data.customerGroups || typeof state.data.customerGroups[0] === 'object') {
         state.data.customerGroups = ['Công ty XD', 'Nhà thầu', 'Chủ nhà', 'Đại lý'];
       }
       if (!state.khCols) {
-        state.khCols = { code: true, group: true, phone: true, cccd: false, address: true, project: true, year: true, revenue: true, paid: true, debt: true };
+        state.khCols = { code: true, group: true, phone: true, cccd: false, address: true, project: true, year: true, revenue: true, paid: true, debt: true, oldDebt: true };
       }
+      if (state.khCols.oldDebt === undefined) state.khCols.oldDebt = true;
+      _normalizeCustomerStatuses(true);
       const cols = state.khCols;
       const groups = getAllCustomerGroups();
       const q = removeAccents((state.khSearch || '').trim());
       const gFilter = state.khGroupFilter || 'Tất cả';
-      const stFilter = state.khStatusFilter || 'all';
+      const stFilter = state.khStatusFilter || 'active_view';
       const yrFilter = state.khYearFilter || 'all';
       const khFrom = state.khFrom || '';
       const khTo = state.khTo || '';
 
       const salesByCust = {};
       (state.data.sales || []).forEach(s => {
-        if ((state.branch !== 'all' && s.branch !== state.branch) || (khFrom && (s.date || '') < khFrom) || (khTo && (s.date || '') > khTo)) return;
+        if (state.branch !== 'all' && s.branch !== state.branch) return;
+        const dt = s.date || '';
+        if (khTo && dt > khTo) return;
         const key = (s.customer || '').trim().toLowerCase();
-        if (!salesByCust[key]) salesByCust[key] = { rev: 0, paid: 0 };
-        salesByCust[key].rev += (s.total || 0);
-        salesByCust[key].paid += (s.paid || 0);
+        if (!salesByCust[key]) salesByCust[key] = { revCum: 0, revPeriod: 0, paidCum: 0 };
+        salesByCust[key].revCum += (s.total || 0);
+        salesByCust[key].paidCum += (s.paid || 0);
+        if ((!khFrom || dt >= khFrom) && (!khTo || dt <= khTo)) {
+          salesByCust[key].revPeriod += (s.total || 0);
+        }
       });
       const cbPaidByCust = {};
       (state.data.cashbook || []).forEach(c => {
-        if ((state.branch !== 'all' && c.branch !== state.branch) || (khFrom && (c.date || '') < khFrom) || (khTo && (c.date || '') > khTo)) return;
+        if (state.branch !== 'all' && c.branch !== state.branch) return;
+        const dt = c.date || '';
+        if (khTo && dt > khTo) return;
         const custNm = (c.customer || '').trim();
         if (!custNm) return;
         const key = custNm.toLowerCase();
@@ -6971,20 +7024,44 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         ctsByCust[key].used += (c.items || []).reduce((si, it) => si + (it.depositUsed || 0), 0) + (c.commonDepositUsed || 0);
       });
 
-      const filtered = list.map(k => {
+      const computedAll = list.map(k => {
         const key = (k.name || '').trim().toLowerCase();
         const codeKey = (k.code || '').trim().toLowerCase();
-        const sd = salesByCust[key] || (codeKey && salesByCust[codeKey]) || { rev: 0, paid: 0 };
+        const sd = salesByCust[key] || (codeKey && salesByCust[codeKey]) || { revCum: 0, revPeriod: 0, paidCum: 0 };
         const cbPaid = cbPaidByCust[key] !== undefined ? cbPaidByCust[key] : ((codeKey && cbPaidByCust[codeKey]) || 0);
         const cd = ctsByCust[key] || { tot: 0, used: 0 };
-        const rev = sd.rev, paid = sd.paid + cbPaid, ctDepTotal = cd.tot;
+        const rev = sd.revCum;
+        const revPeriod = sd.revPeriod;
+        const paid = sd.paidCum + cbPaid;
+        const ctDepTotal = cd.tot;
         const ctDepRem = Math.max(0, cd.tot - cd.used);
         const actualDebt = rev - (paid + ctDepRem);
         const debt = Math.max(0, actualDebt);
-        return { ...k, status: k.status || 'Đang thi công', rev, paid, ctDepTotal, ctDepRem, actualDebt, debt };
-      }).filter(k => {
+        const st = k.status || 'Đang thi công';
+        const currentDebt = st === 'Hoàn thành' ? 0 : actualDebt;
+        const oldDebt = st === 'Hoàn thành' ? actualDebt : 0;
+        return { ...k, status: st, rev, revPeriod, paid, ctDepTotal, ctDepRem, actualDebt, debt, currentDebt, oldDebt };
+      });
+
+      const stCounts = {
+        activeView: computedAll.filter(k => k.status !== 'Hoàn thành' || k.debt > 0).length,
+        inProgress: computedAll.filter(k => k.status !== 'Hoàn thành').length,
+        completedDebt: computedAll.filter(k => k.status === 'Hoàn thành' && k.debt > 0).length,
+        completedSettled: computedAll.filter(k => k.status === 'Hoàn thành' && k.debt <= 0).length,
+        all: computedAll.length
+      };
+
+      const filtered = computedAll.filter(k => {
         const hay = removeAccents(`${k.code || ''} ${k.name || ''} ${k.subName || ''} ${k.phone || ''} ${k.address || ''} ${k.project || ''} ${k.group || 'Chưa phân nhóm'}`);
-        const matchSt = stFilter === 'all' || (stFilter === 'debt' ? k.debt > 0 : k.status === stFilter);
+        const matchSt =
+          stFilter === 'all' ? true
+          : stFilter === 'active_view' ? (k.status !== 'Hoàn thành' || k.debt > 0)
+          : stFilter === 'Đang thi công' ? (k.status !== 'Hoàn thành')
+          : stFilter === 'completed_debt' ? (k.status === 'Hoàn thành' && k.debt > 0)
+          : stFilter === 'completed_settled' ? (k.status === 'Hoàn thành' && k.debt <= 0)
+          : stFilter === 'Hoàn thành' ? (k.status === 'Hoàn thành')
+          : stFilter === 'debt' ? (k.debt > 0)
+          : k.status === stFilter;
         const matchYr = yrFilter === 'all' || String(k.year || '2026') === yrFilter;
         const grpVal = (k.group || '').trim();
         const matchGrp = gFilter === 'Tất cả' || (gFilter === '__unassigned__' ? !grpVal : removeAccents(grpVal) === removeAccents(gFilter));
@@ -7002,32 +7079,38 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       const groupTotalPaid = filtered.reduce((sum, k) => sum + k.paid, 0);
       const groupTotalDepRem = filtered.reduce((sum, k) => sum + k.ctDepRem, 0);
       const groupTotalDepInit = filtered.reduce((sum, k) => sum + k.ctDepTotal, 0);
-      const groupTotalActualDebt = filtered.reduce((sum, k) => sum + k.actualDebt, 0);
+      const groupTotalCurDebt = filtered.reduce((sum, k) => sum + k.currentDebt, 0);
+      const groupTotalOldDebt = filtered.reduce((sum, k) => sum + k.oldDebt, 0);
       const gLabel = gFilter === '__unassigned__' ? 'Chưa phân nhóm' : gFilter;
 
       el.innerHTML = `
         <div class="container">
-          <!-- Thống kê Doanh thu, Đã thanh toán, Đặt cọc HĐ & Công nợ thực tế theo Nhóm đang chọn -->
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px;">
+          <!-- Thống kê Lũy kế Doanh thu, Thanh toán, Cọc HĐ, Công nợ hiện tại & Công nợ cũ -->
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:12px;">
             <div class="card">
               <div class="stat-label">Tổng Doanh Thu (${gLabel})</div>
               <div class="stat-val" style="color:var(--blue);">${fmtVND(groupTotalRev)}</div>
-              <div class="stat-sub">${filtered.length} khách hàng</div>
+              <div class="stat-sub">${filtered.length} / ${list.length} công trình (lũy kế)</div>
             </div>
             <div class="card">
               <div class="stat-label">Tổng Đã Thanh Toán (${gLabel})</div>
               <div class="stat-val" style="color:var(--emerald);">${fmtVND(groupTotalPaid)}</div>
-              <div class="stat-sub">Theo Sổ quỹ & Đơn bán</div>
+              <div class="stat-sub">Sổ quỹ & Đơn bán (đến hết kỳ)</div>
             </div>
             <div class="card">
-              <div class="stat-label">Tổng Đặt Cọc HĐ Còn Lại (${gLabel})</div>
+              <div class="stat-label">Đặt Cọc HĐ Còn Lại</div>
               <div class="stat-val" style="color:var(--accent);">${fmtVND(groupTotalDepRem)}</div>
               <div class="stat-sub">Tổng cọc ban đầu: ${fmtVND(groupTotalDepInit)}</div>
             </div>
             <div class="card">
-              <div class="stat-label">${groupTotalActualDebt < 0 ? 'Tổng Khách Đang Dư' : 'Tổng Công Nợ Thực Tế'} (${gLabel})</div>
-              <div class="stat-val" style="color:${groupTotalActualDebt < 0 ? 'var(--emerald)' : (groupTotalActualDebt > 0 ? 'var(--rose)' : 'var(--emerald)')};">${fmtVND(Math.abs(groupTotalActualDebt))}</div>
-              <div class="stat-sub">${groupTotalActualDebt < 0 ? 'Khách đang dư tiền' : (groupTotalActualDebt > 0 ? 'Cần thu hồi' : 'Không có nợ')}</div>
+              <div class="stat-label">${groupTotalCurDebt < 0 ? 'Khách Đang Dư (Thi công)' : 'Công Nợ Thực Tế (Thi công)'}</div>
+              <div class="stat-val" style="color:${groupTotalCurDebt < 0 ? 'var(--emerald)' : (groupTotalCurDebt > 0 ? 'var(--rose)' : 'var(--emerald)')};">${fmtVND(Math.abs(groupTotalCurDebt))}</div>
+              <div class="stat-sub">${groupTotalCurDebt < 0 ? 'Khách đang dư tiền' : (groupTotalCurDebt > 0 ? 'Công trình đang thi công' : 'Không có nợ thi công')}</div>
+            </div>
+            <div class="card" style="border-color:#e9d5ff;background:linear-gradient(135deg,#fff 0%,#faf5ff 100%);">
+              <div class="stat-label" style="color:#7e22ce;">Công Nợ Cũ (Hoàn thành)</div>
+              <div class="stat-val" style="color:${groupTotalOldDebt > 0 ? '#7e22ce' : 'var(--emerald)'};">${fmtVND(Math.max(0, groupTotalOldDebt))}</div>
+              <div class="stat-sub">${stCounts.completedDebt} công trình đã chốt chờ thu</div>
             </div>
           </div>
 
@@ -7041,10 +7124,12 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                   ${unassignedCnt > 0 ? `<option value="__unassigned__" ${gFilter==='__unassigned__'?'selected':''}>Chưa phân nhóm (${unassignedCnt})</option>` : ''}
                 </select>
                 <select class="select" style="width:auto;" onchange="state.khStatusFilter=this.value; renderMain()">
-                  <option value="all" ${stFilter==='all'?'selected':''}>Tất cả trạng thái</option>
-                  <option value="Đang thi công" ${stFilter==='Đang thi công'?'selected':''}>Đang thi công</option>
-                  <option value="Hoàn thành" ${stFilter==='Hoàn thành'?'selected':''}>Hoàn thành</option>
-                  <option value="debt" ${stFilter==='debt'?'selected':''}>Đang còn nợ</option>
+                  <option value="active_view" ${stFilter==='active_view'?'selected':''}>Đang theo dõi — Ẩn đã tất toán (${stCounts.activeView})</option>
+                  <option value="Đang thi công" ${stFilter==='Đang thi công'?'selected':''}>Chỉ Đang thi công — Ẩn Hoàn thành (${stCounts.inProgress})</option>
+                  <option value="completed_debt" ${stFilter==='completed_debt'?'selected':''}>Hoàn thành • Còn công nợ cũ (${stCounts.completedDebt})</option>
+                  <option value="completed_settled" ${stFilter==='completed_settled'?'selected':''}>Hoàn thành • Đã tất toán 0đ (${stCounts.completedSettled})</option>
+                  <option value="debt" ${stFilter==='debt'?'selected':''}>Tất cả khách đang còn nợ</option>
+                  <option value="all" ${stFilter==='all'?'selected':''}>Tất cả (${stCounts.all})</option>
                 </select>
                 <select class="select" style="width:auto;" onchange="state.khYearFilter=this.value; renderMain()">
                   <option value="all" ${yrFilter==='all'?'selected':''}>Tất cả năm</option>
@@ -7060,10 +7145,22 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                 <button class="btn btn-primary" onclick="openAddCustomerModal()">+ Thêm khách hàng</button>
               </div>
             </div>
+            <div class="cb-chips" style="margin-top:10px;">
+              ${[
+                ['active_view', `Đang theo dõi (${stCounts.activeView})`],
+                ['Đang thi công', `Đang thi công (${stCounts.inProgress})`],
+                ['completed_debt', `Công nợ cũ (${stCounts.completedDebt})`],
+                ['completed_settled', `Đã tất toán (${stCounts.completedSettled})`],
+                ['all', `Tất cả (${stCounts.all})`]
+              ].map(([k, lbl]) => `<button type="button" class="cb-chip ${stFilter===k?'active':''}" onclick="state.khStatusFilter='${k}';renderMain()">${lbl}</button>`).join('')}
+            </div>
           </div>
 
           <div class="card">
-            <div class="card-header"><span class="card-title">Danh Sách Khách Hàng (${filtered.length})</span></div>
+            <div class="card-header">
+              <span class="card-title">Danh Sách Khách Hàng (${filtered.length})</span>
+              ${stCounts.completedSettled > 0 && stFilter === 'active_view' ? `<span style="font-size:11.5px;color:var(--muted);">Đã ẩn ${stCounts.completedSettled} công trình Hoàn thành (0 đ) cho đỡ rối</span>` : ''}
+            </div>
             <div class="table-scroll">
               <table>
                 <thead>
@@ -7081,12 +7178,13 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                     ${cols.paid !== false ? '<th class="text-right">Đã thanh toán</th>' : ''}
                     <th class="text-right">Đặt cọc HĐ</th>
                     ${cols.debt !== false ? '<th class="text-right">Công nợ thực tế</th>' : ''}
+                    ${cols.oldDebt !== false ? '<th class="text-right">Công nợ cũ</th>' : ''}
                     <th class="text-right">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${(() => {
-                    if (filtered.length === 0) { const kw = (state.khSearch || '').trim().replace(/</g, '&lt;'); return `<tr><td colspan="13">${renderEmptyState(kw ? `Không tìm thấy khách hàng khớp "${kw}"` : 'Không có khách hàng khớp bộ lọc', 'Thử xóa bộ lọc nhóm, trạng thái hoặc năm.', 'Xóa bộ lọc', "state.khSearch='';state.khGroupFilter='Tất cả';state.khStatusFilter='all';state.khYearFilter='all';state.khFrom='';state.khTo='';renderMain()")}</td></tr>`; }
+                    if (filtered.length === 0) { const kw = (state.khSearch || '').trim().replace(/</g, '&lt;'); return `<tr><td colspan="15">${renderEmptyState(kw ? `Không tìm thấy khách hàng khớp "${kw}"` : 'Không có khách hàng khớp bộ lọc', 'Thử xóa bộ lọc nhóm, trạng thái hoặc năm.', 'Xóa bộ lọc', "state.khSearch='';state.khGroupFilter='Tất cả';state.khStatusFilter='all';state.khYearFilter='all';state.khFrom='';state.khTo='';renderMain()")}</td></tr>`; }
                     const cLim = getTblLimit('cust');
                     const slicedCust = filtered.slice(0, cLim);
                     return slicedCust.map(k => {
@@ -7094,6 +7192,11 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                       const gBadge = gStr
                         ? `<span class="badge ${gStr.includes('Công ty')?'badge-hq':'badge-cn'}">${gStr}</span>`
                         : `<span class="badge" style="background:#f1f5f9;color:#64748b;">Chưa phân nhóm</span>`;
+                      const isDone = k.status === 'Hoàn thành';
+                      const stStyle = isDone
+                        ? (k.debt > 0 ? 'background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;' : 'background:#dcfce7;color:#15803d;border:1px solid #86efac;')
+                        : 'background:#fef3c7;color:#b45309;border:1px solid #fcd34d;';
+                      const stLabel = isDone ? (k.debt > 0 ? 'Hoàn thành • Còn nợ cũ' : 'Hoàn thành • Đã xong') : 'Đang thi công';
                       return `
                     <tr>
                       ${cols.code ? `<td style="font-family:monospace;font-weight:600">${k.code || k.name || '—'}</td>` : ''}
@@ -7105,16 +7208,16 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                       ${cols.project ? `<td>${k.project || '—'}</td>` : ''}
                       ${cols.year ? `<td class="text-center">${k.year}</td>` : ''}
                       <td class="text-center">
-                        <button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px;${k.status==='Hoàn thành'?'background:#dcfce7;color:#15803d;border:1px solid #86efac;':'background:#fef3c7;color:#b45309;border:1px solid #fcd34d;'}" onclick="const c=state.data.customers.find(x=>x.id==='${k.id}');if(c){const ns=(c.status==='Hoàn thành'?'Đang thi công':'Hoàn thành');askConfirmDelete('Xác nhận đổi trạng thái khách hàng '+c.name+' sang '+ns+'?',()=>{c.status=ns;saveData();renderMain();});}">${k.status==='Hoàn thành'?'Hoàn thành':'Đang thi công'}</button>
-                        ${k.status==='Hoàn thành' && k.debt > 0 ? '<div style="font-size:10px;color:var(--rose);font-weight:700;margin-top:2px;">Nợ đọng</div>' : ''}
+                        <button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px;white-space:nowrap;${stStyle}" onclick="toggleCustomerStatus('${k.id}')">${stLabel}</button>
                       </td>
-                      ${cols.revenue !== false ? `<td class="text-right" style="font-weight:600;color:var(--blue)">${fmtVND(k.rev)}</td>` : ''}
+                      ${cols.revenue !== false ? `<td class="text-right" style="font-weight:600;color:var(--blue)">${fmtVND(k.rev)}${khFrom && k.revPeriod !== k.rev && k.revPeriod > 0 ? `<div style="font-size:10px;color:var(--muted);">Trong kỳ: ${fmtVND(k.revPeriod)}</div>` : ''}</td>` : ''}
                       ${cols.paid !== false ? `<td class="text-right" style="font-weight:600;color:var(--emerald)">${fmtVND(k.paid)}</td>` : ''}
                       <td class="text-right">${k.ctDepTotal > 0 ? `<div style="font-weight:700;color:var(--blue);">${fmtVND(k.ctDepRem)}</div><div style="font-size:10px;color:var(--muted);">Tổng: ${fmtVND(k.ctDepTotal)}</div>` : '<span style="color:var(--muted);">—</span>'}</td>
-                      ${cols.debt !== false ? `<td class="text-right" style="font-weight:700;color:${k.actualDebt<0?'var(--emerald)':(k.actualDebt>0?'var(--rose)':'var(--emerald)')}">${k.actualDebt<0?'Khách dư: ':''}${fmtVND(Math.abs(k.actualDebt))}</td>` : ''}
+                      ${cols.debt !== false ? `<td class="text-right" style="font-weight:700;color:${k.currentDebt<0?'var(--emerald)':(k.currentDebt>0?'var(--rose)':'var(--muted)')}">${isDone ? '<span style="color:var(--muted);">0 ₫</span>' : ((k.currentDebt<0?'Khách dư: ':'') + fmtVND(Math.abs(k.currentDebt)))}</td>` : ''}
+                      ${cols.oldDebt !== false ? `<td class="text-right" style="font-weight:700;color:${k.oldDebt<0?'var(--emerald)':(k.oldDebt>0?'#7e22ce':'var(--muted)')}">${isDone ? ((k.oldDebt<0?'Khách dư: ':'') + fmtVND(Math.abs(k.oldDebt))) : '<span style="color:var(--muted);">0 ₫</span>'}</td>` : ''}
                       <td class="text-right"><button class="btn btn-outline btn-sm" onclick="openEditCustomerModal('${k.id}')">Sửa</button></td>
                     </tr>
-                  `; }).join('') + renderMoreRow('cust', slicedCust.length, filtered.length, 13);
+                  `; }).join('') + renderMoreRow('cust', slicedCust.length, filtered.length, 15);
                   })()}
                 </tbody>
               </table>
@@ -7132,10 +7235,11 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             <div style="display:flex; flex-direction:column; gap:10px;">
               ${[
                 ['code', 'Mã khách hàng'], ['group', 'Nhóm khách hàng'], ['phone', 'Số điện thoại'],
-                ['cccd', 'Căn cước công dân (CCCD)'], ['address', 'Địa chỉ'], ['project', 'Thông tin công trình'], ['year', 'Năm']
+                ['cccd', 'Căn cước công dân (CCCD)'], ['address', 'Địa chỉ'], ['project', 'Thông tin công trình'], ['year', 'Năm'],
+                ['oldDebt', 'Công nợ cũ (Hoàn thành)']
               ].map(([key, label]) => `
                 <label style="display:flex; align-items:center; gap:10px; cursor:pointer; font-size:14px;">
-                  <input type="checkbox" ${cols[key]?'checked':''} onchange="state.khCols['${key}']=this.checked; renderMain(); document.getElementById('kh-cols-modal').classList.add('open')" style="width:16px;height:16px;" />
+                  <input type="checkbox" ${cols[key]!==false?'checked':''} onchange="state.khCols['${key}']=this.checked; renderMain(); document.getElementById('kh-cols-modal').classList.add('open')" style="width:16px;height:16px;" />
                   <span>${label}</span>
                 </label>
               `).join('')}
@@ -10543,6 +10647,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           state._sbRlsActive = false;
           if (state.currentUser && state.currentUser.role !== 'customer') {
             _reconcileAllContractDeposits(true);
+            _normalizeCustomerStatuses(true);
           }
           if (state.currentUser) {
             if (typeof renderNavs === 'function') renderNavs();
