@@ -1298,7 +1298,7 @@ BEGIN
   END IF;
   IF prof.cust_scope LIKE 'cust:%' THEN allowed_names := ARRAY[lower(substr(prof.cust_scope, 6))];
   ELSIF prof.cust_scope LIKE 'group:%' THEN
-    SELECT COALESCE(array_agg(lower(c->>'name')), ARRAY[]::TEXT[]) INTO allowed_names FROM jsonb_array_elements(custs_json) c WHERE c->>'group' = substr(prof.cust_scope, 7);
+    SELECT COALESCE(array_agg(lower(c->>'name')), ARRAY[]::TEXT[]) INTO allowed_names FROM jsonb_array_elements(custs_json) c WHERE lower(COALESCE(c->>'group','')) = lower(substr(prof.cust_scope, 7));
   ELSE allowed_names := ARRAY[]::TEXT[];
   END IF;
   RETURN jsonb_build_object(
@@ -1431,6 +1431,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           };
           if (prof.role === 'customer') {
             const { data: portalData } = await _sb.rpc('get_customer_portal_data');
+            state.data.purchases = []; state.data.purchaseReturns = [];
+            state.data.employees = []; state.data.empAttendance = {};
+            state.data.auditLogs = []; state.data.products = []; state.data.users = [];
             if (portalData) {
               state.data.customers = portalData.customers || [];
               state.data.sales = portalData.sales || [];
