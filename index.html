@@ -1411,7 +1411,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     }
 
     function hasPerm(user, perm) {
-      if (!user || !user.perms) return false;
+      if (!user) return false;
+      if (user.role === 'customer') return perm === 'portal';
+      if (!user.perms) return false;
       if (user.perms[perm] !== undefined) return !!user.perms[perm];
       if (perm === 'invoices') return !!user.perms.pos;
       if (perm === 'employees') return !!user.perms.cashbook;
@@ -1480,7 +1482,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (!isAutoRestore) _saveRememberSession(user);
 
       const firstAllowed = ALL_NAVS.find(n => hasPerm(user, n.perm));
-      if (!keepCurrentTab || !state.tab || !hasPerm(user, (ALL_NAVS.find(n => n.id === state.tab) || {}).perm || 'overview')) {
+      if (user.role === 'customer') {
+        state.tab = 'portal';
+      } else if (!keepCurrentTab || !state.tab || !hasPerm(user, (ALL_NAVS.find(n => n.id === state.tab) || {}).perm || 'overview')) {
         state.tab = firstAllowed ? firstAllowed.id : 'overview';
       }
       const curNav = ALL_NAVS.find(n => n.id === state.tab) || firstAllowed;
@@ -1681,16 +1685,27 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       const ic = n => (ALL_NAVS.find(x => x.id === n) || {}).icon || '';
       const leftBtn = hp('overview')
         ? `<button class="bottom-btn ${state.tab === 'overview' ? 'active' : ''}" onclick="switchTab('overview')"><span>${ic('overview')}</span><span>Trang chủ</span></button>`
-        : `<button class="bottom-btn ${state.tab === 'pos' ? 'active' : ''}" onclick="state.posSubTab='pos';switchTab('pos')"><span>${ic('pos')}</span><span>Tạo đơn</span></button>`;
-      const rightTab = hp('invoices') ? 'invoices' : (hp('cashbook') ? 'cashbook' : 'customers');
+        : (hp('portal')
+          ? `<button class="bottom-btn ${state.tab === 'portal' ? 'active' : ''}" onclick="switchTab('portal')"><span>${ic('portal')}</span><span>Cổng KH</span></button>`
+          : (hp('pos')
+            ? `<button class="bottom-btn ${state.tab === 'pos' ? 'active' : ''}" onclick="state.posSubTab='pos';switchTab('pos')"><span>${ic('pos')}</span><span>Tạo đơn</span></button>`
+            : ''));
+      const rightTab = hp('invoices') ? 'invoices' : (hp('cashbook') ? 'cashbook' : (hp('customers') ? 'customers' : ''));
       const rightLabel = rightTab === 'invoices' ? 'Hoá đơn' : (rightTab === 'cashbook' ? 'Sổ quỹ' : 'Khách hàng');
-      const rightBtn = hp(rightTab)
+      const rightBtn = (rightTab && hp(rightTab))
         ? `<button class="bottom-btn ${state.tab === rightTab ? 'active' : ''}" onclick="switchTab('${rightTab}')"><span>${ic(rightTab)}</span><span>${rightLabel}</span></button>`
         : '';
       const centerBtn = (hp('pos') || hp('cashbook') || hp('purchases'))
         ? `<button class="mob-fab ${(state.tab==='pos'||state.tab==='cashbook')?'active':''}" onclick="openMobQuickSheet()" aria-label="Tạo nhanh"><span style="line-height:0;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></span><span>Tạo</span></button>`
         : '';
-      document.getElementById('mobile-nav').innerHTML = leftBtn + centerBtn + rightBtn;
+      const mobNavEl = document.getElementById('mobile-nav');
+      if (mobNavEl) {
+        if (state.currentUser && state.currentUser.role === 'customer') {
+          mobNavEl.innerHTML = leftBtn + `<button class="bottom-btn" onclick="logout()"><span>${svgIco('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>')}</span><span>Đăng xuất</span></button>`;
+        } else {
+          mobNavEl.innerHTML = leftBtn + centerBtn + rightBtn;
+        }
+      }
     }
 
     function mobGoCashQuick(type) {
