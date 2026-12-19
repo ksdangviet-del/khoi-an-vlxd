@@ -987,6 +987,19 @@
       return 'Trả nợ / Đặt cọc NCC';
     }
 
+    function classifyLoanEntry(c) {
+      if (!c || c.staff === 'Nội bộ') return null;
+      const txt = `${c.content || ''} ${c.note || ''} ${c.category || ''}`;
+      if (c.type === 'in') {
+        if (/vay ngân hàng|giải ngân|vay bank|vay nh\b/i.test(txt)) return { source: 'Ngân hàng', kind: 'borrow' };
+        if (/vay cá nhân|vay riêng|mượn tiền|\bvay\b/i.test(txt) && !/hoàn|thu nợ|trả vay/i.test(txt)) return { source: 'Cá nhân', kind: 'borrow' };
+      } else if (c.type === 'out') {
+        if (/trả vay ngân hàng|trả nợ ngân hàng|trả gốc.*ngân hàng|trả bank|trả nh\b/i.test(txt)) return { source: 'Ngân hàng', kind: 'repay' };
+        if (/trả vay|trả tiền gốc|trả gốc vay/i.test(txt)) return { source: 'Cá nhân', kind: 'repay' };
+      }
+      return null;
+    }
+
     function isNoStockProduct(p) {
       if (!p) return false;
       const cat = (p.category || '').toLowerCase();
@@ -1108,6 +1121,23 @@
         const k = classifyNonOpCashOut(c);
         nonOpSubMap[k] = (nonOpSubMap[k] || 0) + (c.amount || 0);
       });
+      const loanStats = {
+        personal: { borrow: 0, repay: 0 },
+        bank: { borrow: 0, repay: 0 }
+      };
+      cash.forEach(c => {
+        const lc = classifyLoanEntry(c);
+        if (!lc) return;
+        const tgt = lc.source === 'Ngân hàng' ? loanStats.bank : loanStats.personal;
+        tgt[lc.kind] += (c.amount || 0);
+      });
+      loanStats.personal.debt = loanStats.personal.borrow - loanStats.personal.repay;
+      loanStats.bank.debt = loanStats.bank.borrow - loanStats.bank.repay;
+      loanStats.total = {
+        borrow: loanStats.personal.borrow + loanStats.bank.borrow,
+        repay: loanStats.personal.repay + loanStats.bank.repay,
+        debt: loanStats.personal.debt + loanStats.bank.debt
+      };
       const expGroups = [
         { label: 'Giá vốn hàng hóa', val: totalCost, color: '#3b82f6' },
         { label: 'Lương, Bảo hiểm & Thưởng NV', val: salExp, color: '#10b981' },
@@ -1297,11 +1327,11 @@
                         <span style="font-size:12px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:${grp.color};display:inline-block;"></span>${grp.title}</span>
                         <span style="font-size:12px; font-weight:800; color:${grp.color};">${fmtVND(grp.total)}</span>
                       </div>
-                      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:5px;">
+                      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(245px, 1fr)); gap:6px;">
                         ${subs.map(([subName, subVal]) => `
-                          <div onclick="openCostDetailModal('${grp.title.replace(/'/g, "\\'")}', '${subName.replace(/'/g, "\\'")}')" style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:4px 8px; border-radius:6px; background:${grp.bg}; border:1px solid ${grp.border}; font-size:11.5px; cursor:pointer;" title="Bấm để xem phiếu chi ${subName}">
-                            <span style="color:#334155; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${subName}</span>
-                            <span style="font-weight:700; color:#0f172a; white-space:nowrap;">${fmtVND(subVal)} <span style="font-weight:500;color:#64748b;font-size:10.5px;">(${((subVal / denom) * 100).toFixed(0)}%)</span></span>
+                          <div onclick="openCostDetailModal('${grp.title.replace(/'/g, "\\'")}', '${subName.replace(/'/g, "\\'")}')" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 9px; border-radius:7px; background:${grp.bg}; border:1px solid ${grp.border}; font-size:11.5px; cursor:pointer;" title="Bấm để xem phiếu chi ${subName}">
+                            <span style="color:#334155; font-weight:500; line-height:1.25;">${subName}</span>
+                            <span style="font-weight:700; color:#0f172a; white-space:nowrap; flex-shrink:0;">${fmtVND(subVal)} <span style="font-weight:500;color:#64748b;font-size:10.5px;">(${((subVal / denom) * 100).toFixed(0)}%)</span></span>
                           </div>
                         `).join('')}
                       </div>
@@ -1312,6 +1342,44 @@
               <div onclick="openCostDetailModal('Dòng tiền ngoài chi phí KD')" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:7px 10px; border-radius:8px; background:#f1f5f9; border:1px solid #cbd5e1; font-size:11.5px; cursor:pointer;" title="Các khoản chi dòng tiền không trừ vào lợi nhuận (Trả gốc vay, Ứng lãi xe, Trả nợ NCC...)">
                 <span style="color:#475569; font-weight:600;">Chi ngoài KQKD <span style="font-weight:400;">(Trả gốc vay, Ứng lãi xe, Trả nợ NCC — không trừ lãi)</span>:</span>
                 <strong style="color:#0f172a;">${fmtVND(nonOpCashOutTotal)} →</strong>
+              </div>
+              <div style="border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px; background:#f8fafc;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px; flex-wrap:wrap;">
+                  <span style="font-size:12px; font-weight:700; color:#0f172a;">Theo dõi Dư nợ Vay <span style="font-weight:500;color:#64748b;font-size:11px;">(Đã vay − Đã trả)</span></span>
+                  <span onclick="openCostDetailModal('Theo dõi Nợ vay')" style="font-size:11px; color:var(--accent); font-weight:600; cursor:pointer;">Xem chi tiết →</span>
+                </div>
+                <div class="table-scroll">
+                  <table style="font-size:11.5px; width:100%;">
+                    <thead>
+                      <tr>
+                        <th style="padding:4px 6px;">Nguồn vay</th>
+                        <th class="text-right" style="padding:4px 6px;">Đã vay (+)</th>
+                        <th class="text-right" style="padding:4px 6px;">Đã trả (−)</th>
+                        <th class="text-right" style="padding:4px 6px;">Dư nợ vay</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr onclick="openCostDetailModal('Theo dõi Nợ vay', 'Cá nhân')" style="cursor:pointer;">
+                        <td style="padding:4px 6px; font-weight:600;">Cá nhân</td>
+                        <td class="text-right" style="padding:4px 6px; color:var(--emerald);">${fmtVND(loanStats.personal.borrow)}</td>
+                        <td class="text-right" style="padding:4px 6px; color:var(--rose);">${fmtVND(loanStats.personal.repay)}</td>
+                        <td class="text-right" style="padding:4px 6px; font-weight:700; color:${loanStats.personal.debt>0?'var(--rose)':'var(--blue)'};">${fmtVND(loanStats.personal.debt)}</td>
+                      </tr>
+                      <tr onclick="openCostDetailModal('Theo dõi Nợ vay', 'Ngân hàng')" style="cursor:pointer;">
+                        <td style="padding:4px 6px; font-weight:600;">Ngân hàng</td>
+                        <td class="text-right" style="padding:4px 6px; color:var(--emerald);">${fmtVND(loanStats.bank.borrow)}</td>
+                        <td class="text-right" style="padding:4px 6px; color:var(--rose);">${fmtVND(loanStats.bank.repay)}</td>
+                        <td class="text-right" style="padding:4px 6px; font-weight:700; color:${loanStats.bank.debt>0?'var(--rose)':'var(--blue)'};">${fmtVND(loanStats.bank.debt)}</td>
+                      </tr>
+                      <tr onclick="openCostDetailModal('Theo dõi Nợ vay')" style="background:#e2e8f0; font-weight:800; cursor:pointer;">
+                        <td style="padding:5px 6px;">TỔNG NỢ VAY</td>
+                        <td class="text-right" style="padding:5px 6px; color:var(--emerald);">${fmtVND(loanStats.total.borrow)}</td>
+                        <td class="text-right" style="padding:5px 6px; color:var(--rose);">${fmtVND(loanStats.total.repay)}</td>
+                        <td class="text-right" style="padding:5px 6px; color:${loanStats.total.debt>0?'var(--rose)':'var(--blue)'};">${fmtVND(loanStats.total.debt)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
 
@@ -6960,6 +7028,52 @@
         (!ovFrom || (t.date || '') >= ovFrom) &&
         (!ovTo || (t.date || '') <= ovTo)
       );
+      if (label === 'Theo dõi Nợ vay') {
+        const allLoans = cash.map(c => ({ c, lc: classifyLoanEntry(c) })).filter(x => !!x.lc);
+        const activeSrc = subLabel || '';
+        const list = (activeSrc ? allLoans.filter(x => x.lc.source === activeSrc) : allLoans)
+          .sort((a, b) => (b.c.date || '').localeCompare(a.c.date || ''));
+        const sumBorrow = list.filter(x => x.lc.kind === 'borrow').reduce((s, x) => s + (x.c.amount || 0), 0);
+        const sumRepay = list.filter(x => x.lc.kind === 'repay').reduce((s, x) => s + (x.c.amount || 0), 0);
+        const debt = sumBorrow - sumRepay;
+        const pBorrow = allLoans.filter(x => x.lc.source === 'Cá nhân' && x.lc.kind === 'borrow').reduce((s, x) => s + (x.c.amount || 0), 0);
+        const pRepay = allLoans.filter(x => x.lc.source === 'Cá nhân' && x.lc.kind === 'repay').reduce((s, x) => s + (x.c.amount || 0), 0);
+        const bBorrow = allLoans.filter(x => x.lc.source === 'Ngân hàng' && x.lc.kind === 'borrow').reduce((s, x) => s + (x.c.amount || 0), 0);
+        const bRepay = allLoans.filter(x => x.lc.source === 'Ngân hàng' && x.lc.kind === 'repay').reduce((s, x) => s + (x.c.amount || 0), 0);
+        const preview = list.slice(0, 200);
+        document.getElementById('print-area').innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+            <div>
+              <h3 style="margin:0;font-size:16px;">Theo dõi Nợ vay${activeSrc ? ' — ' + activeSrc : ''}</h3>
+              <div style="font-size:12px;color:var(--muted);">Đã vay: <strong style="color:var(--emerald);">+${fmtVND(sumBorrow)}</strong> • Đã trả: <strong style="color:var(--rose);">−${fmtVND(sumRepay)}</strong> • Dư nợ: <strong style="color:${debt>0?'var(--rose)':'var(--blue)'};">${fmtVND(debt)}</strong> (${list.length} phiếu)</div>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+            <button class="btn btn-sm ${!activeSrc ? 'btn-primary' : 'btn-outline'}" onclick="openCostDetailModal('Theo dõi Nợ vay')">Tất cả (Dư nợ: ${fmtVND((pBorrow - pRepay) + (bBorrow - bRepay))})</button>
+            <button class="btn btn-sm ${activeSrc === 'Cá nhân' ? 'btn-primary' : 'btn-outline'}" onclick="openCostDetailModal('Theo dõi Nợ vay', 'Cá nhân')">Cá nhân (Dư nợ: ${fmtVND(pBorrow - pRepay)})</button>
+            <button class="btn btn-sm ${activeSrc === 'Ngân hàng' ? 'btn-primary' : 'btn-outline'}" onclick="openCostDetailModal('Theo dõi Nợ vay', 'Ngân hàng')">Ngân hàng (Dư nợ: ${fmtVND(bBorrow - bRepay)})</button>
+          </div>
+          <div class="table-scroll" style="max-height:56vh;">
+            <table>
+              <thead><tr><th>Ngày</th><th>Nguồn</th><th>Loại</th><th>Nội dung</th><th>NV thực hiện</th><th class="text-right">Số tiền</th></tr></thead>
+              <tbody>
+                ${preview.length === 0 ? '<tr><td colspan="6" class="text-center" style="padding:16px;color:var(--muted);">Chưa có giao dịch vay / trả vay nào trong kỳ này.</td></tr>' : preview.map(({ c, lc }) => `
+                  <tr>
+                    <td>${c.date || ''}</td>
+                    <td><span class="badge">${lc.source}</span></td>
+                    <td><strong style="color:${lc.kind==='borrow'?'var(--emerald)':'var(--rose)'};">${lc.kind==='borrow'?'Thu (Vay)':'Chi (Trả vay)'}</strong></td>
+                    <td>${c.content || ''} ${c.note ? `<span style="color:var(--muted);font-size:11px;">(${c.note})</span>` : ''}</td>
+                    <td>${c.staff || '—'}</td>
+                    <td class="text-right" style="font-weight:700;color:${lc.kind==='borrow'?'var(--emerald)':'var(--rose)'};">${lc.kind==='borrow'?'+':'−'}${fmtVND(c.amount || 0)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+        document.getElementById('invoice-modal').classList.add('open');
+        return;
+      }
       if (label === 'Giá vốn hàng hóa') {
         const sales = (state.data.sales || []).filter(s =>
           (state.branch === 'all' || s.branch === state.branch) &&
