@@ -334,15 +334,16 @@
     .mob-only { display: none; }
     @media print {
       @page { size: A4 portrait; margin: 12mm; }
-      html, body { background: #ffffff !important; }
+      html, body { background: #ffffff !important; height: auto !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; }
       .sidebar, .topbar, .bottom-nav, .no-print, .btn, .login-screen { display: none !important; }
       .app-shell, .main-wrapper, .main-content { display: block !important; height: auto !important; overflow: visible !important; background: #ffffff !important; }
       body.printing-a4 .app-shell,
       body.printing-a4 .modal-backdrop { display: none !important; }
-      body.printing-a4 #print-a4-area { display: block !important; visibility: visible !important; font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff !important; font-size: 11.5px; line-height: 1.4; }
+      body.printing-a4 #print-a4-area { display: block !important; visibility: visible !important; width: 100% !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff !important; font-size: 11.5px; line-height: 1.4; }
       body.printing-a4 #print-a4-area * { visibility: visible !important; }
+      body.printing-a4 #print-a4-area table { width: 100% !important; border-collapse: collapse !important; page-break-inside: auto !important; }
       body.printing-a4 #print-a4-area thead { display: table-header-group !important; }
-      body.printing-a4 #print-a4-area tr { page-break-inside: avoid !important; }
+      body.printing-a4 #print-a4-area tr { page-break-inside: avoid !important; break-inside: avoid !important; }
       body.printing-a4 #print-a4-area th,
       body.printing-a4 #print-a4-area td { padding: 3px 5px !important; font-size: 11px !important; line-height: 1.25 !important; border: 1px solid #000 !important; }
     }
@@ -955,6 +956,37 @@
       return true;
     }
 
+    function classifyOpCashItem(c) {
+      const content = c.content || '';
+      const cat = c.category || '';
+      const txt = `${content} ${c.note || ''} ${cat}`;
+      if (/lương|bảo hiểm|đóng bh|thưởng/i.test(content) || cat === 'Bảo hiểm') {
+        let sub = 'Lương nhân viên / Tài xế';
+        if (/bảo hiểm|đóng bh/i.test(content) || cat === 'Bảo hiểm') sub = 'Bảo hiểm (BHXH...)';
+        else if (/thưởng/i.test(content)) sub = 'Thưởng & Phụ cấp';
+        return { group: 'Lương, Bảo hiểm & Thưởng NV', sub };
+      }
+      if (/dầu|sửa|đăng kiểm|nhiên liệu|xăng|lốp|phụ tùng|bảo dưỡng/i.test(content)) {
+        let sub = 'Dầu & Nhiên liệu';
+        if (/đăng kiểm|phí đường/i.test(content)) sub = 'Đăng kiểm & Phí đường';
+        else if (/sửa|lốp|phụ tùng|bảo dưỡng/i.test(content)) sub = 'Sửa chữa, phụ tùng & lốp';
+        return { group: 'Dầu & Sửa chữa xe', sub };
+      }
+      let sub = 'Chiết khấu, Nộp phạt & Khác';
+      if (/lãi|vay/i.test(txt)) sub = 'Đóng lãi vay / Cá nhân';
+      else if (/cước|bốc xếp|vận chuyển|thuê xe/i.test(content)) sub = 'Cước xe & Bốc xếp';
+      else if (/điện|nước|văn phòng|liên hoan|tiếp khách|mạng|internet|điện thoại/i.test(content)) sub = 'Văn phòng, Điện nước & Tiếp khách';
+      return { group: 'Văn phòng, Lãi & Khác', sub };
+    }
+
+    function classifyNonOpCashOut(c) {
+      const txt = `${c.content || ''} ${c.note || ''} ${c.category || ''}`;
+      if (/trả vay|trả tiền gốc|trả gốc vay/i.test(txt)) return 'Trả gốc vay';
+      if (/ứng lợi nhuận|ứng lãi|ứng tiền lãi|chia lợi nhuận/i.test(txt)) return 'Ứng lãi xe / Chia lợi nhuận';
+      if (/trả lại tiền thừa|hoàn tiền kh|thanh lý hợp đồng kh|trả tiền cọc|hoàn cọc/i.test(txt)) return 'Hoàn tiền / Hoàn cọc KH';
+      return 'Trả nợ / Đặt cọc NCC';
+    }
+
     function isNoStockProduct(p) {
       if (!p) return false;
       const cat = (p.category || '').toLowerCase();
@@ -1048,14 +1080,39 @@
       const netProfit = totalGrossProfit - opExpenses;
       const cashBalance = cash.filter(c => c.staff !== 'Nội bộ').reduce((s, c) => s + (c.type === 'in' ? c.amount : -c.amount), 0);
 
-      // Cơ cấu chi phí cho Biểu đồ tròn SVG
-      const salExp = opCashList.filter(c => /lương|bảo hiểm|đóng bh|thưởng/i.test(c.content || '') || c.category === 'Bảo hiểm').reduce((s, c) => s + (c.amount || 0), 0);
-      const fuelExp = opCashList.filter(c => !(/lương|bảo hiểm|đóng bh|thưởng/i.test(c.content || '') || c.category === 'Bảo hiểm') && /dầu|sửa|đăng kiểm/i.test(c.content || '')).reduce((s, c) => s + (c.amount || 0), 0);
+      // Cơ cấu chi phí cho Biểu đồ Donut & Mục nhỏ
+      const opGroupTotals = {
+        'Lương, Bảo hiểm & Thưởng NV': 0,
+        'Dầu & Sửa chữa xe': 0,
+        'Văn phòng, Lãi & Khác': 0
+      };
+      const opSubMaps = {
+        'Lương, Bảo hiểm & Thưởng NV': { 'Lương nhân viên / Tài xế': 0, 'Bảo hiểm (BHXH...)': 0, 'Thưởng & Phụ cấp': 0 },
+        'Dầu & Sửa chữa xe': { 'Dầu & Nhiên liệu': 0, 'Sửa chữa, phụ tùng & lốp': 0, 'Đăng kiểm & Phí đường': 0 },
+        'Văn phòng, Lãi & Khác': { 'Đóng lãi vay / Cá nhân': 0, 'Cước xe & Bốc xếp': 0, 'Văn phòng, Điện nước & Tiếp khách': 0, 'Chiết khấu, Nộp phạt & Khác': 0 }
+      };
+      opCashList.forEach(c => {
+        const amt = c.amount || 0;
+        const { group, sub } = classifyOpCashItem(c);
+        opGroupTotals[group] = (opGroupTotals[group] || 0) + amt;
+        if (!opSubMaps[group]) opSubMaps[group] = {};
+        opSubMaps[group][sub] = (opSubMaps[group][sub] || 0) + amt;
+      });
+      const salExp = opGroupTotals['Lương, Bảo hiểm & Thưởng NV'];
+      const fuelExp = opGroupTotals['Dầu & Sửa chữa xe'];
+      const otherOpExp = opGroupTotals['Văn phòng, Lãi & Khác'];
+      const nonOpCashOutList = cash.filter(c => c.type === 'out' && c.staff !== 'Nội bộ' && !isOperatingCashExpense(c));
+      const nonOpCashOutTotal = nonOpCashOutList.reduce((s, c) => s + (c.amount || 0), 0);
+      const nonOpSubMap = {};
+      nonOpCashOutList.forEach(c => {
+        const k = classifyNonOpCashOut(c);
+        nonOpSubMap[k] = (nonOpSubMap[k] || 0) + (c.amount || 0);
+      });
       const expGroups = [
         { label: 'Giá vốn hàng hóa', val: totalCost, color: '#3b82f6' },
         { label: 'Lương, Bảo hiểm & Thưởng NV', val: salExp, color: '#10b981' },
         { label: 'Dầu & Sửa chữa xe', val: fuelExp, color: '#f59e0b' },
-        { label: 'Văn phòng, Lãi & Khác', val: Math.max(0, opExpenses - salExp - fuelExp), color: '#ef4444' }
+        { label: 'Văn phòng, Lãi & Khác', val: otherOpExp, color: '#ef4444' }
       ];
       const sumExpPie = expGroups.reduce((s, g) => s + g.val, 0) || 1;
       let cumPct = 0;
@@ -1200,21 +1257,61 @@
           </div>
 
           <div class="grid-2">
-            <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
-              <div class="card-header">
+            <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+              <div class="card-header" style="margin-bottom:0;">
                 <span class="card-title">Cơ cấu Chi phí Toàn Công Ty</span>
-                <span style="font-size:11px; color:var(--muted);">Bấm vào từng mục để xem chi tiết</span>
+                <span style="font-size:11px; color:var(--muted);">Bấm vào từng mục để xem phiếu chi</span>
               </div>
-              <div style="display:flex; align-items:center; gap:20px; flex-wrap:wrap; flex:1;">
-                <div style="width:150px; height:150px; border-radius:50%; background:conic-gradient(${conicGrad}); flex-shrink:0; box-shadow:inset 0 0 0 1px rgba(0,0,0,0.06);"></div>
-                <div style="display:grid; gap:8px; font-size:12.5px; flex:1; min-width:200px;">
+              <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+                <div style="position:relative; width:136px; height:136px; border-radius:50%; background:conic-gradient(${conicGrad}); flex-shrink:0; display:flex; align-items:center; justify-content:center; box-shadow:inset 0 0 0 1px rgba(0,0,0,0.06); margin:0 auto;">
+                  <div style="width:84px; height:84px; border-radius:50%; background:#ffffff; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4px; box-shadow:0 1px 4px rgba(15,23,42,0.08);">
+                    <span style="font-size:9.5px; color:var(--muted); font-weight:600; line-height:1.1;">Tổng chi phí</span>
+                    <span style="font-size:11px; font-weight:800; color:#0f172a; margin-top:2px;">${(sumExpPie / 1e9 >= 1) ? (sumExpPie / 1e9).toFixed(2) + ' tỷ' : Math.round(sumExpPie / 1e6) + ' tr'}</span>
+                  </div>
+                </div>
+                <div style="display:grid; gap:6px; font-size:12px; flex:1; min-width:220px;">
                   ${pieSlices.map(s => `
-                    <div onclick="openCostDetailModal('${s.label.replace(/'/g, "\\'")}')" style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; cursor:pointer; transition:all 0.15s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='#e2e8f0'">
-                      <span style="display:flex; align-items:center; font-weight:600; color:#0f172a;"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${s.color};margin-right:8px;flex-shrink:0;"></span>${s.label}</span>
-                      <strong style="color:#0f172a;">${fmtVND(s.val)} <span style="color:var(--muted);font-weight:500;">(${s.pct.toFixed(1)}%)</span></strong>
+                    <div onclick="openCostDetailModal('${s.label.replace(/'/g, "\\'")}')" style="padding:6px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e2e8f0; cursor:pointer; transition:all 0.15s;" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='#e2e8f0'">
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <span style="display:flex; align-items:center; font-weight:600; color:#0f172a;"><span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:${s.color};margin-right:7px;flex-shrink:0;"></span>${s.label}</span>
+                        <strong style="color:#0f172a; white-space:nowrap;">${fmtVND(s.val)} <span style="color:var(--muted);font-weight:500;">(${s.pct.toFixed(1)}%)</span></strong>
+                      </div>
+                      <div style="height:4px; background:#e2e8f0; border-radius:99px; overflow:hidden; margin-top:4px;">
+                        <div style="height:100%; width:${Math.min(100, Math.max(s.val > 0 ? 2 : 0, s.pct)).toFixed(1)}%; background:${s.color}; border-radius:99px;"></div>
+                      </div>
                     </div>
                   `).join('')}
                 </div>
+              </div>
+              <div style="border-top:1px dashed #e2e8f0; padding-top:10px; display:grid; gap:8px;">
+                ${[
+                  { title: 'Lương, Bảo hiểm & Thưởng NV', color: '#10b981', bg: '#f0fdf4', border: '#bbf7d0', total: salExp },
+                  { title: 'Dầu & Sửa chữa xe', color: '#f59e0b', bg: '#fffbeb', border: '#fde68a', total: fuelExp },
+                  { title: 'Văn phòng, Lãi & Khác', color: '#ef4444', bg: '#fef2f2', border: '#fecaca', total: otherOpExp }
+                ].map(grp => {
+                  const subs = Object.entries(opSubMaps[grp.title] || {});
+                  const denom = grp.total || 1;
+                  return `
+                    <div style="border:1px solid #e2e8f0; border-radius:10px; padding:8px 10px; background:#ffffff;">
+                      <div onclick="openCostDetailModal('${grp.title.replace(/'/g, "\\'")}')" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; cursor:pointer;">
+                        <span style="font-size:12px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:${grp.color};display:inline-block;"></span>${grp.title}</span>
+                        <span style="font-size:12px; font-weight:800; color:${grp.color};">${fmtVND(grp.total)}</span>
+                      </div>
+                      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:5px;">
+                        ${subs.map(([subName, subVal]) => `
+                          <div onclick="openCostDetailModal('${grp.title.replace(/'/g, "\\'")}', '${subName.replace(/'/g, "\\'")}')" style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:4px 8px; border-radius:6px; background:${grp.bg}; border:1px solid ${grp.border}; font-size:11.5px; cursor:pointer;" title="Bấm để xem phiếu chi ${subName}">
+                            <span style="color:#334155; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${subName}</span>
+                            <span style="font-weight:700; color:#0f172a; white-space:nowrap;">${fmtVND(subVal)} <span style="font-weight:500;color:#64748b;font-size:10.5px;">(${((subVal / denom) * 100).toFixed(0)}%)</span></span>
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+              <div onclick="openCostDetailModal('Dòng tiền ngoài chi phí KD')" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:7px 10px; border-radius:8px; background:#f1f5f9; border:1px solid #cbd5e1; font-size:11.5px; cursor:pointer;" title="Các khoản chi dòng tiền không trừ vào lợi nhuận (Trả gốc vay, Ứng lãi xe, Trả nợ NCC...)">
+                <span style="color:#475569; font-weight:600;">Chi ngoài KQKD <span style="font-weight:400;">(Trả gốc vay, Ứng lãi xe, Trả nợ NCC — không trừ lãi)</span>:</span>
+                <strong style="color:#0f172a;">${fmtVND(nonOpCashOutTotal)} →</strong>
               </div>
             </div>
 
@@ -2019,7 +2116,7 @@
             </tr>
           </tbody>
         </table>
-        <div style="display:flex;justify-content:space-around;text-align:center;margin-top:14px;padding-bottom:36px;">
+        <div style="display:flex;justify-content:space-around;text-align:center;margin-top:14px;padding-bottom:36px;page-break-inside:avoid;break-inside:avoid;">
           <div><strong>NGƯỜI LẬP PHIẾU</strong><br><em style="font-size:11px;">(Ký, ghi rõ họ tên)</em></div>
           <div><strong>XÁC NHẬN KHÁCH HÀNG</strong><br><em style="font-size:11px;">(Ký, ghi rõ họ tên)</em></div>
         </div>
@@ -2032,18 +2129,18 @@
         pm.style.zIndex = '9999';
         document.body.appendChild(pm);
       }
-      window._a4HtmlDoc = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng Tổng Hợp Hoá Đơn - ${d.cust}</title><style>@page{size:A4 portrait;margin:12mm;}body{font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff;font-size:12.5px;line-height:1.4;margin:0;padding:12px;}@media print{.no-print{display:none!important;}}</style></head><body><div class="no-print" style="margin-bottom:12px;text-align:right;"><button onclick="window.print()" style="padding:8px 16px;background:#dc2626;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;">In / Lưu PDF (Ctrl + P)</button></div>${area.innerHTML}<script>window.onload=function(){window.print();};<\/script></body></html>`;
+      window._a4HtmlDoc = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Bảng Tổng Hợp Hoá Đơn - ${d.cust}</title><style>@page{size:A4 portrait;margin:12mm;}body{font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff;font-size:12.5px;line-height:1.4;margin:0;padding:12px;}table{width:100%;border-collapse:collapse;page-break-inside:auto;}thead{display:table-header-group;}tr{page-break-inside:avoid;break-inside:avoid;}@media print{.no-print{display:none!important;}}</style></head><body><div class="no-print" style="margin-bottom:12px;text-align:right;"><button onclick="window.print()" style="padding:8px 16px;background:#dc2626;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;">In / Lưu PDF (Ctrl + P)</button></div>${area.innerHTML}<script>window.onload=function(){window.print();};<\/script></body></html>`;
       pm.innerHTML = `
         <div class="modal" style="max-width:860px;width:96%;background:#e2e8f0;border-radius:14px;box-shadow:0 20px 40px rgba(15,23,42,0.3);overflow:hidden;max-height:94vh;display:flex;flex-direction:column;">
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:#ffffff;border-bottom:1px solid #cbd5e1;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:#ffffff;border-bottom:1px solid #cbd5e1;flex-wrap:wrap;gap:8px;flex-shrink:0;">
             <strong style="font-size:15px;">Xem trước bản in (Khổ A4 đứng — Đen trắng)</strong>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn btn-primary btn-sm" data-title="${(`BangTongHopHoaDon_${d.cust}`).replace(/[\\/:*?"<>|]/g, '_').replace(/"/g, '&quot;')}" onclick="const _t=document.title;document.title=this.dataset.title;document.body.classList.add('printing-a4');window.onafterprint=()=>{document.body.classList.remove('printing-a4');document.title=_t;};window.print();">In / Lưu PDF ngay</button>
               <button class="btn btn-outline btn-sm" onclick="document.getElementById('print-preview-modal').classList.remove('open')">Đóng</button>
             </div>
           </div>
-          <div style="padding:20px;overflow-y:auto;display:flex;justify-content:center;">
-            <div style="width:794px;min-height:1050px;background:#ffffff;color:#000000;padding:28px 32px;box-shadow:0 4px 20px rgba(0,0,0,0.15);font-family:Arial,Helvetica,sans-serif;font-size:12.5px;line-height:1.4;">
+          <div style="flex:1;min-height:0;padding:16px;overflow:auto;-webkit-overflow-scrolling:touch;">
+            <div style="width:794px;min-height:1050px;height:auto;margin:0 auto;background:#ffffff;color:#000000;padding:28px 32px;box-shadow:0 4px 20px rgba(0,0,0,0.15);font-family:Arial,Helvetica,sans-serif;font-size:12.5px;line-height:1.4;box-sizing:border-box;display:flow-root;">
               ${area.innerHTML}
             </div>
           </div>
@@ -4590,15 +4687,15 @@
       if (!pm) { pm = document.createElement('div'); pm.id = 'print-preview-modal'; pm.className = 'modal-backdrop'; pm.style.zIndex = '9999'; document.body.appendChild(pm); }
       pm.innerHTML = `
         <div class="modal" style="max-width:860px;width:96%;background:#e2e8f0;border-radius:14px;box-shadow:0 20px 40px rgba(15,23,42,0.3);overflow:hidden;max-height:94vh;display:flex;flex-direction:column;">
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:#ffffff;border-bottom:1px solid #cbd5e1;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:#ffffff;border-bottom:1px solid #cbd5e1;flex-wrap:wrap;gap:8px;flex-shrink:0;">
             <strong style="font-size:15px;">Xem trước bản in ${isContract?'Hợp đồng':'Báo giá'} (Khổ A4 đứng)</strong>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn btn-primary btn-sm" data-title="${(`${c.code}_${c.customer}`).replace(/[\\/:*?"<>|]/g, '_').replace(/"/g, '&quot;')}" onclick="const _t=document.title;document.title=this.dataset.title;document.body.classList.add('printing-a4');window.onafterprint=()=>{document.body.classList.remove('printing-a4');document.title=_t;};window.print();">In / Lưu PDF ngay</button>
               <button class="btn btn-outline btn-sm" onclick="document.getElementById('print-preview-modal').classList.remove('open')">Đóng</button>
             </div>
           </div>
-          <div style="padding:20px;overflow-y:auto;display:flex;justify-content:center;">
-            <div style="width:794px;min-height:1050px;background:#ffffff;color:#000000;padding:28px 32px;box-shadow:0 4px 20px rgba(0,0,0,0.15);font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.4;">
+          <div style="flex:1;min-height:0;padding:16px;overflow:auto;-webkit-overflow-scrolling:touch;">
+            <div style="width:794px;min-height:1050px;height:auto;margin:0 auto;background:#ffffff;color:#000000;padding:28px 32px;box-shadow:0 4px 20px rgba(0,0,0,0.15);font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.4;box-sizing:border-box;display:flow-root;">
               ${area.innerHTML}
             </div>
           </div>
@@ -6855,7 +6952,7 @@
     }
 
     loadData();
-    function openCostDetailModal(label) {
+    function openCostDetailModal(label, subLabel) {
       const ovFrom = state.ovFrom || '';
       const ovTo = state.ovTo || '';
       const cash = (state.data.cashbook || []).filter(t =>
@@ -6897,32 +6994,43 @@
         document.getElementById('invoice-modal').classList.add('open');
         return;
       }
-      const items = cash.filter(isOperatingCashExpense).filter(t => {
-        const content = t.content || '';
-        const isSal = /lương|bảo hiểm|đóng bh|thưởng/i.test(content) || t.category === 'Bảo hiểm';
-        if (label === 'Lương, Bảo hiểm & Thưởng NV') return isSal;
-        const isFuel = !isSal && /dầu|sửa|đăng kiểm/i.test(content);
-        if (label === 'Dầu & Sửa chữa xe') return isFuel;
-        return !isSal && !isFuel;
-      }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const isNonOp = label === 'Dòng tiền ngoài chi phí KD';
+      const groupItems = isNonOp
+        ? cash.filter(c => c.type === 'out' && c.staff !== 'Nội bộ' && !isOperatingCashExpense(c)).map(c => ({ ...c, _sub: classifyNonOpCashOut(c) }))
+        : cash.filter(isOperatingCashExpense).map(c => ({ ...c, _cls: classifyOpCashItem(c) })).filter(c => c._cls.group === label).map(c => ({ ...c, _sub: c._cls.sub }));
+      const subTotals = {};
+      groupItems.forEach(t => { subTotals[t._sub] = (subTotals[t._sub] || 0) + (t.amount || 0); });
+      const activeSub = subLabel || '';
+      const items = (activeSub ? groupItems.filter(t => t._sub === activeSub) : groupItems)
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const total = items.reduce((s, t) => s + (t.amount || 0), 0);
       const preview = items.slice(0, 200);
+      const safeLabel = label.replace(/'/g, "\\'");
+      const pillsHtml = Object.keys(subTotals).length ? `
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+          <button class="btn btn-sm ${!activeSub ? 'btn-primary' : 'btn-outline'}" onclick="openCostDetailModal('${safeLabel}')">Tất cả (${fmtVND(groupItems.reduce((s,t)=>s+(t.amount||0),0))})</button>
+          ${Object.entries(subTotals).map(([sn, sv]) => `
+            <button class="btn btn-sm ${activeSub === sn ? 'btn-primary' : 'btn-outline'}" onclick="openCostDetailModal('${safeLabel}', '${sn.replace(/'/g, "\\'")}')">${sn}: ${fmtVND(sv)}</button>
+          `).join('')}
+        </div>
+      ` : '';
       document.getElementById('print-area').innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid var(--border);padding-bottom:10px;">
           <div>
-            <h3 style="margin:0;font-size:16px;">Chi tiết chi phí: ${label}</h3>
+            <h3 style="margin:0;font-size:16px;">${isNonOp ? 'Dòng tiền ngoài chi phí KD (Không trừ lợi nhuận)' : 'Chi tiết chi phí: ' + label}${activeSub ? ' — ' + activeSub : ''}</h3>
             <div style="font-size:12px;color:var(--muted);">Tổng cộng (${items.length} phiếu chi): <strong style="color:var(--accent);">${fmtVND(total)}</strong>${items.length > 200 ? ' • Hiển thị 200 phiếu mới nhất' : ''}</div>
             ${label === 'Văn phòng, Lãi & Khác' ? '<div style="font-size:11px;color:#64748b;margin-top:2px;">Đã loại trừ các khoản dòng tiền không phải chi phí: Trả nợ NCC, Đặt cọc NCC, Trả gốc vay, Hoàn tiền KH, Ứng lãi xe.</div>' : ''}
           </div>
         </div>
-        <div class="table-scroll" style="max-height:60vh;">
+        ${pillsHtml}
+        <div class="table-scroll" style="max-height:56vh;">
           <table>
-            <thead><tr><th>Ngày</th><th>Hạng mục</th><th>Nội dung chi</th><th>Người nhận</th><th class="text-right">Số tiền</th></tr></thead>
+            <thead><tr><th>Ngày</th><th>Mục nhỏ</th><th>Nội dung chi</th><th>Người nhận</th><th class="text-right">Số tiền</th></tr></thead>
             <tbody>
               ${preview.length === 0 ? '<tr><td colspan="5" class="text-center" style="padding:16px;color:var(--muted);">Chưa có phiếu chi nào trong mục này.</td></tr>' : preview.map(t => `
                 <tr>
                   <td>${t.date || ''}</td>
-                  <td><span class="badge">${t.category || 'Khác'}</span></td>
+                  <td><span class="badge">${t._sub || t.category || 'Khác'}</span></td>
                   <td>${t.content || ''} ${t.note ? `<span style="color:var(--muted);font-size:11px;">(${t.note})</span>` : ''}</td>
                   <td>${t.receiver || '—'}</td>
                   <td class="text-right" style="font-weight:700;color:var(--rose);">${fmtVND(t.amount || 0)}</td>
