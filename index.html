@@ -1444,10 +1444,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         if (!raw) return false;
         const saved = JSON.parse(raw);
         if (!saved || !saved.username) return false;
-        let u = (state.data && state.data.users || []).find(x =>
-          (x.username || '').toLowerCase() === String(saved.username).toLowerCase()
-        );
-        if (!u && saved.name && saved.perms) {
+        let u = null;
+        if (saved.name && saved.perms) {
           u = {
             id: saved.id || saved.username,
             username: saved.username,
@@ -1457,6 +1455,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             custScope: saved.custScope || 'all',
             perms: saved.perms
           };
+        } else {
+          u = (state.data && state.data.users || []).find(x =>
+            (x.username || '').toLowerCase() === String(saved.username).toLowerCase()
+          ) || null;
         }
         if (!u) return false;
         _completeUserSignIn(u, true);
@@ -5981,9 +5983,11 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         }
       }
       if (newPass) { u.passHash = sha256Hex(newPass); delete u.pass; }
-      if (state.currentUser && state.currentUser.id === u.id) {
+      if (state.currentUser && (state.currentUser.id === u.id || (state.currentUser.username || '').toLowerCase() === (u.username || '').toLowerCase())) {
         state.currentUser.name = u.name;
-        document.getElementById('user-name-label').textContent = u.name;
+        const unLbl = document.getElementById('user-name-label');
+        if (unLbl) unLbl.textContent = u.name;
+        _saveRememberSession(state.currentUser);
       }
       logAudit('Sửa tài khoản', `Cập nhật thông tin${newPass ? ' & mật khẩu' : ''} cho @${u.username}`);
       saveData();
@@ -10627,6 +10631,12 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                 return;
               } else if (!state.currentUser) {
                 _completeUserSignIn(authUser, true, false);
+                _saveRememberSession(authUser);
+              } else if ((state.currentUser.username || '').toLowerCase() === (authUser.username || '').toLowerCase()) {
+                state.currentUser = { ...state.currentUser, ...authUser };
+                _saveRememberSession(state.currentUser);
+                const unLbl = document.getElementById('user-name-label');
+                if (unLbl) unLbl.textContent = state.currentUser.name;
               }
             }
           }
