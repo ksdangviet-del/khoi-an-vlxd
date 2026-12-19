@@ -10330,8 +10330,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       try {
         if (!_sb || !_sb.functions) return showToast('Chưa kết nối Supabase Edge Function!');
         const sess = (typeof _ensureValidSupabaseSession === 'function') ? await _ensureValidSupabaseSession() : state.sbSession;
-        if (!sess) return showToast('Cần đăng nhập tài khoản đã liên kết Supabase Auth để gửi thử!');
+        if (!sess || !sess.access_token) return showToast('Cần đăng nhập tài khoản đã liên kết Supabase Auth để gửi thử!');
         const { data, error } = await _sb.functions.invoke('send-push', {
+          headers: { Authorization: 'Bearer ' + sess.access_token },
           body: {
             title: 'Khởi An VLXD Pro — Thử nghiệm',
             body: 'Thông báo màn hình khóa đã hoạt động chuẩn xác!',
@@ -10340,10 +10341,17 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           }
         });
         if (error) throw error;
-        showToast(`Đã gửi thử Web Push (${(data && data.sent) || 0} thiết bị nhận)!`);
+        showToast(`Đã gửi thử Web Push (${(data && data.sent) || 0} / ${(data && data.targeted) || 0} thiết bị nhận)!`);
       } catch (e) {
-        const msg = (e && (e.message || e.error || String(e))) || 'Lỗi không xác định';
-        showToast('Lỗi gọi send-push: ' + msg);
+        let detail = (e && (e.message || e.error || String(e))) || 'Lỗi không xác định';
+        try {
+          if (e && e.context && typeof e.context.text === 'function') {
+            const st = e.context.status || '';
+            const txt = await e.context.text();
+            if (txt) detail = `HTTP ${st}: ${txt.slice(0, 140)}`;
+          }
+        } catch (_) {}
+        showToast('Lỗi gọi send-push: ' + detail);
       }
     }
 
