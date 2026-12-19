@@ -9176,36 +9176,55 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             </div>
           </div>
 
-          ${targetCusts.length > 1 ? `
+          ${targetCusts.length > 1 ? (() => {
+            const sumQ = removeAccents((state.portalSumSearch || '').trim().toLowerCase());
+            const sumYr = state.portalSumYear || 'all';
+            const sumRows = targetCusts.map(c => {
+              const cLow = c.name.toLowerCase();
+              const cs = allSales.filter(s => (s.customer || '').toLowerCase() === cLow);
+              const bought = cs.reduce((s, o) => s + (o.total || 0), 0);
+              const paidOrders = cs.reduce((s, o) => s + (o.paid || 0), 0);
+              const paidCash = cashIn.filter(cb => (cb.customer || '').toLowerCase() === cLow).reduce((s, cb) => s + (cb.amount || 0), 0);
+              const depCust = deposits.filter(ct => (ct.customer || '').toLowerCase() === cLow).reduce((s, ct) => s + (ct.deposit || 0) + (ct.items || []).reduce((si, it) => si + (it.deposit || 0), 0), 0);
+              const paid = Math.max(paidOrders, paidCash) + depCust;
+              const owe = bought - paid;
+              const yr = String(c.year || (cs[0] && (cs[0].date || '').slice(0, 4)) || '2026');
+              return { c, cs, bought, paid, owe, yr };
+            }).filter(r =>
+              (sumYr === 'all' || r.yr === sumYr) &&
+              (!sumQ || removeAccents(`${r.c.name} ${r.c.group || ''} ${r.yr}`.toLowerCase()).includes(sumQ))
+            );
+            const sumYears = Array.from(new Set(['2025', '2026', '2027', ...targetCusts.map(c => String(c.year || '2026'))])).sort();
+            return `
             <div class="card">
-              <div class="card-header"><span class="card-title">Tổng hợp theo Công trình / Khách hàng (${targetCusts.length})</span></div>
+              <div class="card-header" style="flex-wrap:wrap; gap:8px;">
+                <span class="card-title">Tổng hợp theo Công trình / Khách hàng (${sumRows.length})</span>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                  <input id="portal-sum-search" type="text" class="input" style="width:180px; padding:4px 8px; font-size:12px;" placeholder="Tìm công trình, năm..." value="${state.portalSumSearch || ''}" oninput="state.portalSumSearch=this.value;renderKeepFocus('portal-sum-search')" />
+                  <select class="select" style="width:auto; padding:4px 8px; font-size:12px;" onchange="state.portalSumYear=this.value;renderMain()">
+                    <option value="all" ${sumYr==='all'?'selected':''}>Tất cả năm</option>
+                    ${sumYears.map(y => `<option value="${y}" ${sumYr===y?'selected':''}>Năm ${y}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
               <div class="table-scroll">
                 <table>
-                  <thead><tr><th>Khách hàng / Công trình</th><th>Nhóm</th><th class="text-right">Số đơn</th><th class="text-right">Tổng mua</th><th class="text-right">Đã thanh toán</th><th class="text-right">Còn nợ / Dư</th></tr></thead>
+                  <thead><tr><th>Khách hàng / Công trình</th><th>Nhóm</th><th class="text-center">Năm</th><th class="text-right">Số đơn</th><th class="text-right">Tổng mua</th><th class="text-right">Đã thanh toán</th><th class="text-right">Còn nợ / Dư</th></tr></thead>
                   <tbody>
-                    ${targetCusts.map(c => {
-                      const cLow = c.name.toLowerCase();
-                      const cs = allSales.filter(s => (s.customer || '').toLowerCase() === cLow);
-                      const bought = cs.reduce((s, o) => s + (o.total || 0), 0);
-                      const paidOrders = cs.reduce((s, o) => s + (o.paid || 0), 0);
-                      const paidCash = cashIn.filter(cb => (cb.customer || '').toLowerCase() === cLow).reduce((s, cb) => s + (cb.amount || 0), 0);
-                      const depCust = deposits.filter(ct => (ct.customer || '').toLowerCase() === cLow).reduce((s, ct) => s + (ct.deposit || 0) + (ct.items || []).reduce((si, it) => si + (it.deposit || 0), 0), 0);
-                      const paid = Math.max(paidOrders, paidCash) + depCust;
-                      const owe = bought - paid;
-                      return `<tr>
-                        <td><strong>${c.name}</strong></td>
-                        <td><span class="badge badge-hq">${c.group || 'Chung'}</span></td>
-                        <td class="text-right">${cs.length}</td>
-                        <td class="text-right">${fmtVND(bought)}</td>
-                        <td class="text-right" style="color:var(--emerald);">${fmtVND(paid)}</td>
-                        <td class="text-right" style="font-weight:700; color:${owe>0?'var(--rose)':'var(--emerald)'};">${owe >= 0 ? fmtVND(owe) : 'Dư ' + fmtVND(Math.abs(owe))}</td>
-                      </tr>`;
-                    }).join('')}
+                    ${sumRows.length === 0 ? `<tr><td colspan="7">${renderEmptyState('Không có công trình khớp bộ lọc', 'Thử đổi năm hoặc xóa từ khóa tìm kiếm.', 'Xóa bộ lọc', "state.portalSumSearch='';state.portalSumYear='all';renderMain()")}</td></tr>` : sumRows.map(({ c, cs, bought, paid, owe, yr }) => `<tr>
+                      <td><strong>${c.name}</strong></td>
+                      <td><span class="badge badge-hq">${c.group || 'Chung'}</span></td>
+                      <td class="text-center"><span class="badge" style="background:#f1f5f9;color:#334155;">${yr}</span></td>
+                      <td class="text-right">${cs.length}</td>
+                      <td class="text-right">${fmtVND(bought)}</td>
+                      <td class="text-right" style="color:var(--emerald);">${fmtVND(paid)}</td>
+                      <td class="text-right" style="font-weight:700; color:${owe>0?'var(--rose)':'var(--emerald)'};">${owe >= 0 ? fmtVND(owe) : 'Dư ' + fmtVND(Math.abs(owe))}</td>
+                    </tr>`).join('')}
                   </tbody>
                 </table>
               </div>
-            </div>
-          ` : ''}
+            </div>`;
+          })() : ''}
 
           <div class="card">
             <div class="card-header" style="flex-wrap:wrap; gap:8px;">
