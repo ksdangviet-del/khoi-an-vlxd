@@ -6052,7 +6052,110 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       }
     }
 
+    function _reconcileAllContractDeposits(shouldSave) {
+      if (!state.data || !Array.isArray(state.data.contracts)) return 0;
+      if (state.currentUser && state.currentUser.role === 'customer') return 0;
+      const contracts = state.data.contracts.filter(ct => ct && ct.type === 'contract' && ct.id !== 'ct1');
+      if (contracts.length === 0) return 0;
+
+      const byCust = new Map();
+      contracts.forEach(ct => {
+        const key = (ct.customer || '').trim().toLowerCase();
+        if (!key) return;
+        if (!byCust.has(key)) byCust.set(key, []);
+        byCust.get(key).push(ct);
+      });
+
+      let totalRecovered = 0;
+      const salesList = (state.data.sales || []).filter(s => s && !s.isReturn && !s.isDiscount);
+
+      byCust.forEach((cts, custLow) => {
+        const currentUsed = cts.reduce((sum, ct) =>
+          sum + (ct.commonDepositUsed || 0) + (ct.items || []).reduce((si, it) => si + (it.depositUsed || 0), 0), 0);
+        if (currentUsed <= 0) return;
+
+        const custSales = salesList.filter(s => (s.customer || '').trim().toLowerCase() === custLow);
+        const expectedDeducted = custSales.reduce((sum, s) => sum + (s.depositDeducted || 0), 0);
+        const allHaveBreakdown = custSales.every(s => !(s.depositDeducted > 0) || (Array.isArray(s.depositBreakdown) && s.depositBreakdown.length > 0));
+
+        if (allHaveBreakdown || expectedDeducted === 0) {
+          const exactByCt = new Map();
+          cts.forEach(ct => exactByCt.set(ct.id, { common: 0, items: new Map() }));
+          custSales.forEach(s => {
+            (s.depositBreakdown || []).forEach(op => {
+              const tgt = exactByCt.get(op.contractId);
+              if (!tgt) return;
+              if (op.kind === 'common') {
+                tgt.common += (op.amount || 0);
+              } else if (op.kind === 'item') {
+                const ikey = op.productId || op.productName || '';
+                tgt.items.set(ikey, (tgt.items.get(ikey) || 0) + (op.amount || 0));
+              }
+            });
+          });
+          cts.forEach(ct => {
+            const tgt = exactByCt.get(ct.id);
+            const curCom = ct.commonDepositUsed || 0;
+            if (curCom > tgt.common) {
+              totalRecovered += (curCom - tgt.common);
+              ct.commonDepositUsed = tgt.common;
+            }
+            (ct.items || []).forEach(it => {
+              const curIt = it.depositUsed || 0;
+              const expIt = (it.productId && tgt.items.has(it.productId))
+                ? tgt.items.get(it.productId)
+                : (tgt.items.get(it.name) || 0);
+              if (curIt > expIt) {
+                totalRecovered += (curIt - expIt);
+                it.depositUsed = expIt;
+              }
+            });
+          });
+        } else if (currentUsed > expectedDeducted) {
+          let excess = currentUsed - expectedDeducted;
+          for (const ct of cts) {
+            if (excess <= 0) break;
+            const curCom = ct.commonDepositUsed || 0;
+            if (curCom > 0) {
+              const trim = Math.min(curCom, excess);
+              ct.commonDepositUsed = curCom - trim;
+              excess -= trim;
+              totalRecovered += trim;
+            }
+            for (const it of (ct.items || [])) {
+              if (excess <= 0) break;
+              const curIt = it.depositUsed || 0;
+              if (curIt > 0) {
+                const trim = Math.min(curIt, excess);
+                it.depositUsed = curIt - trim;
+                excess -= trim;
+                totalRecovered += trim;
+              }
+            }
+          }
+        }
+      });
+
+      if (totalRecovered > 0 && shouldSave && typeof saveData === 'function') {
+        logAudit('Đối soát tiền cọc HĐ', `Tự động hoàn ${fmtVND(totalRecovered)} tiền cọc bị trừ từ hóa đơn đã xóa trước đó`);
+        saveData();
+      }
+      return totalRecovered;
+    }
+
+    function reconcileSingleContract(id) {
+      const recovered = _reconcileAllContractDeposits(true);
+      if (recovered > 0) {
+        renderMain();
+        openContractDetailModal(id);
+        showToast(`Đã đối soát & hoàn lại ${fmtVND(recovered)} tiền cọc từ hóa đơn đã xóa!`);
+      } else {
+        showToast('Tiền cọc đã trừ đang khớp chính xác với các hóa đơn hiện có!');
+      }
+    }
+
     function renderContracts(el) {
+      _reconcileAllContractDeposits(true);
       initContractDraft();
       const allList = (state.data.contracts || []).filter(c => state.branch === 'all' || c.branch === state.branch);
       const q = removeAccents((state.ctSearch || '').trim());
@@ -6526,6 +6629,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           <button class="btn btn-outline btn-sm" onclick="exportDocExcel('${c.id}')">Xuất Excel</button>
           <button class="btn btn-primary btn-sm" onclick="printContractA4('${c.id}')">${ico14('<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>')}In / Lưu PDF (A4)</button>
           <button class="btn btn-outline btn-sm" onclick="document.getElementById('invoice-modal').classList.remove('open'); cloneContract('${c.id}')">Nhân bản</button>
+          <button class="btn btn-outline btn-sm" style="color:var(--emerald);border-color:var(--emerald);" onclick="reconcileSingleContract('${c.id}')">Đối soát lại cọc</button>
           <button class="btn btn-primary btn-sm" onclick="document.getElementById('invoice-modal').classList.remove('open'); openEditContractModal('${c.id}')">Sửa</button>
         </div>
         <h2 style="text-align:center; font-size:18px; margin-bottom:10px; color:var(--red);">${c.type==='contract'?'HỢP ĐỒNG CHỐT GIÁ & ĐẶT CỌC':'BẢNG BÁO GIÁ VẬT LIỆU XÂY DỰNG'} (${c.code})</h2>
@@ -10437,6 +10541,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           _hasCloudDataApplied = true;
           _cloudLoaded = true;
           state._sbRlsActive = false;
+          if (state.currentUser && state.currentUser.role !== 'customer') {
+            _reconcileAllContractDeposits(true);
+          }
           if (state.currentUser) {
             if (typeof renderNavs === 'function') renderNavs();
             if (typeof renderMain === 'function') renderMain();
