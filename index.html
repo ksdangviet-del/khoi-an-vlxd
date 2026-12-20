@@ -10217,6 +10217,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     const WEB_PUSH_VAPID_PUBLIC_KEY = 'BIpyLNk6Z1h6Bw6_3E_JpLorgwX753z1Y3-32WT7fOy5YIvhrqOmHYjNNko5o4A-TVhqsLdjgGmyix0LZQX7YCc';
     const WEB_PUSH_ENDPOINT_KEY = 'ka_web_push_endpoint_v1';
     let _swRegPromise = null;
+    let _lastWebPushSyncError = '';
 
     function _urlBase64ToUint8Array(base64String) {
       const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -10243,16 +10244,34 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     }
 
     async function _savePushSubToSupabase(sub) {
-      if (!_sb || !sub) return false;
+      _lastWebPushSyncError = '';
+      if (!_sb) { _lastWebPushSyncError = 'Chưa kết nối Supabase'; return false; }
+      if (!sub) { _lastWebPushSyncError = 'Chưa tạo được subscription trên trình duyệt'; return false; }
       const json = typeof sub.toJSON === 'function' ? sub.toJSON() : sub;
       const endpoint = json && json.endpoint ? json.endpoint : '';
       const keys = (json && json.keys) || {};
-      if (!endpoint || !keys.p256dh || !keys.auth) return false;
+      if (!endpoint || !keys.p256dh || !keys.auth) { _lastWebPushSyncError = 'Thiếu khóa p256dh/auth'; return false; }
       try { localStorage.setItem(WEB_PUSH_ENDPOINT_KEY, endpoint); } catch (e) {}
       const sess = (typeof _ensureValidSupabaseSession === 'function') ? await _ensureValidSupabaseSession() : state.sbSession;
-      if (!sess || !sess.user || !sess.user.id) return false;
+      if (!sess || !sess.user || !sess.user.id) {
+        _lastWebPushSyncError = 'Chưa có phiên Supabase Auth — hãy bấm Đăng xuất rồi đăng nhập lại 1 lần';
+        return false;
+      }
       const u = state.currentUser || {};
       const ua = (navigator.userAgent || '').slice(0, 80);
+      try {
+        const { error: rpcErr } = await _sb.rpc('register_push_subscription', {
+          p_endpoint: endpoint,
+          p_p256dh: keys.p256dh,
+          p_auth: keys.auth,
+          p_username: u.username || '',
+          p_name: u.name || u.username || '',
+          p_role: u.role || 'staff',
+          p_cust_scope: u.custScope || 'all',
+          p_device_label: ua
+        });
+        if (!rpcErr) return true;
+      } catch (e) {}
       const { error } = await _sb.from('push_subscriptions').upsert({
         user_id: sess.user.id,
         username: u.username || '',
@@ -10265,7 +10284,11 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         device_label: ua,
         updated_at: new Date().toISOString()
       }, { onConflict: 'endpoint' });
-      return !error;
+      if (error) {
+        _lastWebPushSyncError = error.message || error.code || 'Lỗi ghi push_subscriptions';
+        return false;
+      }
+      return true;
     }
 
     async function syncExistingWebPushSubscription() {
@@ -10296,7 +10319,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (sub && perm === 'granted') {
         synced = await _savePushSubToSupabase(sub);
       }
-      return { supported: true, active: !!(sub && perm === 'granted'), synced, endpoint: sub ? sub.endpoint : '' };
+      return { supported: true, active: !!(sub && perm === 'granted'), synced, syncError: _lastWebPushSyncError || '', endpoint: sub ? sub.endpoint : '' };
     }
 
     async function enableLockScreenWebPush() {
@@ -10330,7 +10353,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         if (saved) {
           showToast('Đã bật Thông báo đẩy màn hình khóa cho thiết bị này!');
         } else {
-          showToast('Đã cấp quyền trình duyệt! Hãy đăng nhập Supabase Auth để đồng bộ đẩy liên thiết bị.');
+          showToast('Chưa đồng bộ máy chủ: ' + (_lastWebPushSyncError || 'Hãy đăng xuất rồi đăng nhập lại!'));
         }
         if (document.getElementById('invoice-modal') && document.getElementById('invoice-modal').classList.contains('open')) {
           openNotifPanel();
@@ -10524,8 +10547,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           } else if (st.active) {
             txt.innerHTML = st.synced
               ? '<span style="color:var(--emerald);font-weight:700;">Đã bật & đồng bộ máy chủ</span>'
-              : '<span style="color:#b45309;font-weight:600;">Đã bật trên máy này (chưa đồng bộ máy chủ)</span>';
-            act.innerHTML = `<button type="button" class="btn btn-outline btn-sm" onclick="testLockScreenWebPush(false)">Gửi thử máy này</button><button type="button" class="btn btn-outline btn-sm" style="color:var(--blue);border-color:#bfdbfe;" onclick="testLockScreenWebPush(true)">Đẩy thử máy khác</button><button type="button" class="btn btn-outline btn-sm" style="color:var(--rose)" onclick="disableLockScreenWebPush()">Tắt</button>`;
+              : `<span style="color:#b45309;font-weight:600;">Chưa đồng bộ máy chủ${st.syncError ? ' — ' + st.syncError : ''}</span>`;
+            act.innerHTML = (st.synced ? '' : `<button type="button" class="btn btn-primary btn-sm" onclick="syncExistingWebPushSubscription().then(() => openNotifPanel())">Đồng bộ lại</button>`) + `<button type="button" class="btn btn-outline btn-sm" onclick="testLockScreenWebPush(false)">Gửi thử máy này</button><button type="button" class="btn btn-outline btn-sm" style="color:var(--blue);border-color:#bfdbfe;" onclick="testLockScreenWebPush(true)">Đẩy thử máy khác</button><button type="button" class="btn btn-outline btn-sm" style="color:var(--rose)" onclick="disableLockScreenWebPush()">Tắt</button>`;
           } else {
             txt.innerHTML = '<span style="color:#64748b;">Chưa bật</span>';
             act.innerHTML = `<button type="button" class="btn btn-primary btn-sm" onclick="enableLockScreenWebPush()">Bật thông báo khóa</button><button type="button" class="btn btn-outline btn-sm" style="color:var(--blue);border-color:#bfdbfe;" onclick="testLockScreenWebPush(true)">Đẩy thử máy khác</button>`;
