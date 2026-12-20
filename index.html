@@ -808,12 +808,31 @@
         req.onerror = () => reject(req.error);
       });
     }
+    const SAFETY_SNAP_KEY = STORAGE_KEY + '_safety_snap';
     async function _idbSaveState(dataObj) {
+      if (typeof state !== 'undefined' && state.currentUser && state.currentUser.role === 'customer') return;
       try {
         const db = await _idbOpen();
+        const newSalesLen = Array.isArray(dataObj && dataObj.sales) ? dataObj.sales.length : 0;
+        let existingSnap = null;
+        if (newSalesLen >= 10) {
+          existingSnap = await new Promise(resolve => {
+            try {
+              const rtx = db.transaction(IDB_STORE, 'readonly');
+              const greq = rtx.objectStore(IDB_STORE).get(SAFETY_SNAP_KEY);
+              greq.onsuccess = () => resolve(greq.result || null);
+              greq.onerror = () => resolve(null);
+            } catch (e) { resolve(null); }
+          });
+        }
         await new Promise((resolve, reject) => {
           const tx = db.transaction(IDB_STORE, 'readwrite');
-          tx.objectStore(IDB_STORE).put(dataObj, STORAGE_KEY);
+          const st = tx.objectStore(IDB_STORE);
+          st.put(dataObj, STORAGE_KEY);
+          const prevSnapLen = Array.isArray(existingSnap && existingSnap.sales) ? existingSnap.sales.length : 0;
+          if (newSalesLen >= 10 && (!existingSnap || newSalesLen >= Math.floor(prevSnapLen * 0.5) || window._allowForceShrinkSync)) {
+            st.put(dataObj, SAFETY_SNAP_KEY);
+          }
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
         });
@@ -829,6 +848,33 @@
           req.onerror = () => reject(req.error);
         });
       } catch (e) { return null; }
+    }
+    async function _idbLoadSafetySnap() {
+      try {
+        const db = await _idbOpen();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(SAFETY_SNAP_KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) { return null; }
+    }
+    async function restoreSafetySnapshotFromIDB() {
+      if (!hasPerm(state.currentUser, 'admin')) return showToast('Chỉ Admin mới có quyền khôi phục!');
+      const snap = await _idbLoadSafetySnap();
+      if (!snap || !Array.isArray(snap.sales) || snap.sales.length === 0) {
+        return showToast('Chưa có bản lưu tự động nào trên trình duyệt máy này!');
+      }
+      const curLen = (state.data && state.data.sales || []).length;
+      askConfirmDelete(`Tìm thấy bản lưu tự động trên máy có ${snap.sales.length} đơn bán (hiện tại đang có ${curLen} đơn), ${(snap.purchases||[]).length} phiếu nhập, ${(snap.cashbook||[]).length} phiếu quỹ. Bạn có muốn khôi phục không?`, () => {
+        state.data = snap;
+        window._allowForceShrinkSync = true;
+        saveData();
+        if (typeof pushChangedKeysToCloud === 'function') pushChangedKeysToCloud(true, true);
+        renderMain();
+        showToast(`Đã khôi phục ${snap.sales.length} đơn bán từ bản lưu trên máy!`);
+      }, 'Khôi phục bản lưu trên máy', 'Khôi phục ngay');
     }
 
     function _dataRecordCount(d) {
@@ -855,8 +901,10 @@
     }
     let _localSaveTimer = null;
     function saveData() {
+      if (state && state.currentUser && state.currentUser.role === 'customer') return;
       clearTimeout(_localSaveTimer);
       _localSaveTimer = setTimeout(() => {
+        if (state && state.currentUser && state.currentUser.role === 'customer') return;
         _idbSaveState(state.data);
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
@@ -1523,6 +1571,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             perms: prof.perms || { overview: true }
           };
           if (prof.role === 'customer') {
+            if (typeof _resetCloudSyncFlags === 'function') _resetCloudSyncFlags(true);
             const { data: portalData } = await _sb.rpc('get_customer_portal_data');
             state.data.purchases = []; state.data.purchaseReturns = [];
             state.data.employees = []; state.data.empAttendance = {};
@@ -1580,9 +1629,12 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     }
 
     function logout() {
+      const wasCustomer = !!(state.currentUser && state.currentUser.role === 'customer');
       state._explicitLoggedOut = true;
       state.currentUser = null;
       state.sbSession = null;
+      if (typeof _resetCloudSyncFlags === 'function') _resetCloudSyncFlags(false);
+      if (wasCustomer && typeof loadData === 'function') loadData();
       try { localStorage.removeItem(SAVE_SESSION_KEY); } catch (e) {}
       if (_sb && _sb.auth) _sb.auth.signOut().catch(() => {});
       document.getElementById('app-shell').style.display = 'none';
@@ -4299,7 +4351,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         return { productId: p ? p.id : r.productId, name: p ? p.name : '', unit: p ? p.unit : '', qty, price, cost: p ? (p.cost || 0) : 0, total: lineTotal };
       });
       const total = -totalAbs;
-      const code = 'TH-' + String(state.data.sales.length + 1).padStart(3, '0');
+      const code = generateUniqueCode('TH', state.data.sales);
       state.data.sales.unshift({
         id: 'ret' + Date.now(), code, isReturn: true, batch,
         branch: state.posBranch, date: new Date().toISOString().slice(0, 10),
@@ -4353,7 +4405,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             });
           }
         });
-        const code = 'TH-' + String(state.data.sales.length + 1).padStart(3, '0');
+        const code = generateUniqueCode('TH', state.data.sales);
         const FLEET_LIST = ['Xe Nâng', 'Xe Ba Bánh', 'Xe 08426', 'Xe 29690', 'Xe 08410', 'Máy Xúc CT'];
         const truckCenter = FLEET_LIST.find(f => truck.includes(f)) || 'Kho Vật Liệu';
         if (freight > 0 && truckCenter !== 'Kho Vật Liệu') {
@@ -4384,7 +4436,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       let totalDepositDeducted = 0;
       const depositBreakdown = [];
       const newOrderId = state.editingSaleId || ('s' + Date.now());
-      const newOrderCode = state.editingSaleId ? ((state.data.sales.find(x => x.id === state.editingSaleId) || {}).code || 'HD') : ('HD-' + String(state.data.sales.length + 1).padStart(3, '0'));
+      const newOrderCode = state.editingSaleId ? ((state.data.sales.find(x => x.id === state.editingSaleId) || {}).code || 'HD') : generateUniqueCode('HD', state.data.sales);
       const truckPreCheck = document.getElementById('pos-truck') ? document.getElementById('pos-truck').value.trim() : '';
       const isFleetTruckPos = ['Xe Nâng', 'Xe Ba Bánh', 'Xe 08426', 'Xe 29690', 'Xe 08410', 'Máy Xúc CT'].some(f => truckPreCheck.includes(f));
       const directBySup = {};
@@ -5730,6 +5782,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
               <button type="button" class="btn btn-emerald btn-sm" onclick="exportBackupJSON()">💾 Sao lưu Toàn bộ (.json)</button>
               <label class="btn btn-outline btn-sm" style="cursor:pointer;">♻ Khôi phục từ file (.json)<input type="file" accept=".json,application/json" style="display:none;" onchange="importBackupJSON(this)" /></label>
+              <button type="button" class="btn btn-outline btn-sm" onclick="restoreSafetySnapshotFromIDB()">🛟 Khôi phục bản tự động trên máy</button>
               <button type="button" class="btn btn-outline btn-sm" onclick="openExcelImportModal('products')">📥 Nhập Excel / CSV</button>
               <button type="button" class="btn btn-rose btn-sm" onclick="openProductionResetModal()">🚀 Khởi tạo Chạy Thật / Dọn Dữ Liệu Mẫu</button>
             </div>
@@ -10651,9 +10704,22 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     const SUPABASE_KEY = 'sb_publishable_I5QDx-L58pdpQIUrDUi-fw_WeumC50R';
     const SYNC_KEYS = ['products','customers','customerGroups','suppliers','sales','purchases','purchaseReturns','contracts','cashbook','employees','empAttendance','users','notifications','auditLogs','ovCustFreightRate','lockedMonths'];
     const MERGE_ARRAY_KEYS = new Set(['sales','purchases','purchaseReturns','cashbook','customers','products','suppliers','notifications','auditLogs']);
+    const SHRINK_PROTECTED_KEYS = new Set(['sales','purchases','purchaseReturns','cashbook','customers','products','suppliers','contracts']);
     let _sb = null, _syncTimer = null, _retryTimer = null, _lastHashes = {}, _lastUpdatedAt = {}, _cloudCounts = {};
     let _isApplyingRemote = false, _cloudLoaded = false, _hasCloudDataApplied = false, _syncInFlight = false;
     let _sbAuthBound = false, _cloudEventsBound = false, _rtChannel = null;
+
+    function _resetCloudSyncFlags(hasPortalApplied = false) {
+      clearTimeout(_syncTimer);
+      clearTimeout(_retryTimer);
+      if (typeof _localSaveTimer !== 'undefined') clearTimeout(_localSaveTimer);
+      _syncInFlight = false;
+      _cloudLoaded = false;
+      _hasCloudDataApplied = !!hasPortalApplied;
+      _lastHashes = {};
+      _lastUpdatedAt = {};
+      _cloudCounts = {};
+    }
 
     function _setCloudStatus(txt, color) {
       const el = document.getElementById('user-role-label');
@@ -10661,6 +10727,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     }
 
     function _cacheLocalSafe() {
+      if (state && state.currentUser && state.currentUser.role === 'customer') return;
       _idbSaveState(state.data);
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
@@ -10674,21 +10741,34 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       return extras.length > 0 ? [...localArr, ...extras] : localArr;
     }
 
+    function _mergeLocalExtrasOntoRemote(remoteArr, localArr) {
+      if (!Array.isArray(remoteArr)) return localArr;
+      if (!Array.isArray(localArr)) return remoteArr;
+      const demoIds = new Set(['s1','s2','p1','p2','p3','p4','c1','c2','c3','kh1','kh2','kh3']);
+      const remIds = new Set(remoteArr.map(x => x && x.id).filter(Boolean));
+      const newLocal = localArr.filter(x => x && x.id && !remIds.has(x.id) && !(remoteArr.length >= 10 && demoIds.has(x.id)));
+      return newLocal.length > 0 ? [...newLocal, ...remoteArr] : remoteArr;
+    }
+
     function scheduleCloudSync() {
       if (!_sb || _isApplyingRemote) return;
+      if (state && state.currentUser && state.currentUser.role === 'customer') return;
       clearTimeout(_syncTimer);
       _syncTimer = setTimeout(() => pushChangedKeysToCloud(false), 350);
     }
 
     async function pushChangedKeysToCloud(forceAll = false, allowShrinkOverride = false) {
       if (!_sb || !state.data || !_cloudLoaded || _syncInFlight) return;
+      if (state.currentUser && state.currentUser.role === 'customer') return;
       const allowShrink = !!(allowShrinkOverride || window._allowForceShrinkSync);
-      const candidates = [];
+      let candidates = [];
+      const blockedShrinkKeys = [];
       for (const k of SYNC_KEYS) {
         if (state.data[k] === undefined) continue;
         const val = state.data[k];
-        if (!allowShrink && Array.isArray(val) && (_cloudCounts[k] || 0) >= 20 && val.length <= 5) {
+        if (!allowShrink && Array.isArray(val) && SHRINK_PROTECTED_KEYS.has(k) && (_cloudCounts[k] || 0) >= 10 && val.length < Math.floor(_cloudCounts[k] * 0.5)) {
           console.warn('Skip suspicious shrink push on key:', k, val.length, 'vs cloud', _cloudCounts[k]);
+          blockedShrinkKeys.push(k);
           continue;
         }
         const raw = JSON.stringify(val);
@@ -10696,28 +10776,49 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           candidates.push({ key: k, data: val, raw });
         }
       }
-      if (candidates.length === 0) return;
+      if (candidates.length === 0) {
+        if (blockedShrinkKeys.length > 0 && typeof pullUpdatedCloudKeys === 'function') {
+          pullUpdatedCloudKeys();
+        }
+        return;
+      }
 
       _syncInFlight = true;
       _setCloudStatus('☁ Đang đồng bộ...', '#fef08a');
       let anyError = false;
       try {
-        // Check remote updated_at for large list keys so two active devices don't blindly overwrite new entries
-        const mergeCheckKeys = allowShrink ? [] : candidates.map(c => c.key).filter(k => MERGE_ARRAY_KEYS.has(k));
+        // Check remote updated_at AND remote length for protected/list keys so stale/partial devices never overwrite cloud history
+        const mergeCheckKeys = allowShrink ? [] : candidates.map(c => c.key).filter(k => MERGE_ARRAY_KEYS.has(k) || SHRINK_PROTECTED_KEYS.has(k));
         if (mergeCheckKeys.length > 0) {
           const { data: meta } = await _sb.from('app_store').select('key, updated_at').in('key', mergeCheckKeys);
           if (meta) {
             for (const m of meta) {
-              if (_lastUpdatedAt[m.key] && m.updated_at && m.updated_at !== _lastUpdatedAt[m.key]) {
+              const needRemoteCheck = !_lastUpdatedAt[m.key] || !_cloudCounts[m.key] || (m.updated_at && m.updated_at !== _lastUpdatedAt[m.key]);
+              if (needRemoteCheck) {
                 const { data: remRows } = await _sb.from('app_store').select('key, data, updated_at').eq('key', m.key);
                 if (remRows && remRows[0]) {
                   const cand = candidates.find(c => c.key === m.key);
-                  if (cand && Array.isArray(remRows[0].data) && Array.isArray(cand.data)) {
-                    cand.data = _mergeRemoteNewItems(m.key, remRows[0].data, cand.data);
-                    state.data[m.key] = cand.data;
-                    cand.raw = JSON.stringify(cand.data);
-                  }
+                  const remData = remRows[0].data;
+                  if (Array.isArray(remData)) _cloudCounts[m.key] = remData.length;
                   _lastUpdatedAt[m.key] = remRows[0].updated_at || '';
+                  if (cand && Array.isArray(remData) && Array.isArray(cand.data)) {
+                    if (SHRINK_PROTECTED_KEYS.has(m.key) && remData.length >= 10 && cand.data.length < Math.floor(remData.length * 0.5)) {
+                      console.warn('Blocked shrink overwrite against remote key:', m.key, cand.data.length, 'vs remote', remData.length);
+                      const merged = _mergeLocalExtrasOntoRemote(remData, cand.data);
+                      state.data[m.key] = merged;
+                      if (merged === remData) {
+                        _lastHashes[m.key] = JSON.stringify(remData);
+                        candidates = candidates.filter(c => c.key !== m.key);
+                      } else {
+                        cand.data = merged;
+                        cand.raw = JSON.stringify(merged);
+                      }
+                    } else if (MERGE_ARRAY_KEYS.has(m.key)) {
+                      cand.data = _mergeRemoteNewItems(m.key, remData, cand.data);
+                      state.data[m.key] = cand.data;
+                      cand.raw = JSON.stringify(cand.data);
+                    }
+                  }
                 }
               }
             }
@@ -10774,6 +10875,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
 
     async function pullUpdatedCloudKeys() {
       if (!_sb || !_cloudLoaded || _syncInFlight) return;
+      if (state.currentUser && state.currentUser.role === 'customer') return;
       try {
         const sess = await _ensureValidSupabaseSession();
         const { data: metas, error } = await _sb.from('app_store').select('key, updated_at');
@@ -10909,7 +11011,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                   state.data.contracts = portalData.contracts || [];
                 }
                 _hasCloudDataApplied = true;
-                _cloudLoaded = true;
+                _cloudLoaded = false;
                 _completeUserSignIn(authUser, true, false);
                 return;
               } else if (!state.currentUser) {
@@ -10999,6 +11101,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           setInterval(pullUpdatedCloudKeys, 25000);
           window.addEventListener('focus', pullUpdatedCloudKeys);
           document.addEventListener('visibilitychange', async () => {
+            if (state.currentUser && state.currentUser.role === 'customer') return;
             if (document.visibilityState === 'hidden') {
               clearTimeout(_syncTimer);
               _idbSaveState(state.data);
@@ -11014,6 +11117,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             }
           });
           window.addEventListener('pagehide', () => {
+            if (state.currentUser && state.currentUser.role === 'customer') return;
             clearTimeout(_syncTimer);
             _idbSaveState(state.data);
             pushChangedKeysToCloud(false);
