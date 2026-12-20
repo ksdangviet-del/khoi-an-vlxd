@@ -2052,27 +2052,57 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       return !!(p.noStock || cat === 'chuyển tải' || /chuyển tải/i.test(nm));
     }
 
+    let _avgPriceMemo = new Map(), _avgPriceMemoVer = '';
+    function _getPartnerAvgIndex() {
+      const purs = state.data && state.data.purchases || [];
+      const ver = purs.length + ':' + (purs[0] && purs[0].id || '') + ':' + (purs[0] && purs[0].total || 0);
+      if (_avgPriceMemoVer === ver && _avgPriceMemo.size > 0) return _avgPriceMemo;
+      _avgPriceMemoVer = ver;
+      const acc = new Map();
+      for (let i = 0; i < purs.length; i++) {
+        const po = purs[i];
+        if (!po || po.type === 'return') continue;
+        const supLow = (po.supplier || '').trim().toLowerCase();
+        if (!supLow) continue;
+        const items = po.items || [];
+        for (let j = 0; j < items.length; j++) {
+          const it = items[j];
+          const q = Number(it.qty) || 0;
+          const pr = Number(it.price) || 0;
+          if (q <= 0 || pr <= 0) continue;
+          const nmLow = (it.name || '').trim().toLowerCase();
+          if (it.productId) {
+            const kId = supLow + '|id|' + it.productId;
+            let e = acc.get(kId); if (!e) { e = { v: 0, q: 0, vCap: 0, qCap: 0 }; acc.set(kId, e); }
+            e.v += q * pr; e.q += q;
+            if (pr <= 300000) { e.vCap += q * pr; e.qCap += q; }
+          }
+          if (nmLow) {
+            const kNm = supLow + '|nm|' + nmLow;
+            let e = acc.get(kNm); if (!e) { e = { v: 0, q: 0, vCap: 0, qCap: 0 }; acc.set(kNm, e); }
+            e.v += q * pr; e.q += q;
+            if (pr <= 300000) { e.vCap += q * pr; e.qCap += q; }
+          }
+        }
+      }
+      _avgPriceMemo = acc;
+      return acc;
+    }
     function getPartnerAvgImportPrice(prod, supplierName) {
       if (!prod) return 0;
       const noSt = isNoStockProduct(prod);
       if (supplierName && supplierName !== 'Kho công ty') {
         const supLow = supplierName.trim().toLowerCase();
         const nmLow = (prod.name || '').trim().toLowerCase();
-        let sumVal = 0, sumQty = 0;
-        (state.data.purchases || []).forEach(po => {
-          if (po.type === 'return' || (po.supplier || '').trim().toLowerCase() !== supLow) return;
-          (po.items || []).forEach(it => {
-            if ((it.productId && it.productId === prod.id) || (it.name || '').trim().toLowerCase() === nmLow) {
-              const q = Number(it.qty) || 0;
-              const pr = Number(it.price) || 0;
-              if (q > 0 && pr > 0 && !(noSt && pr > 300000)) {
-                sumVal += q * pr;
-                sumQty += q;
-              }
-            }
-          });
-        });
-        if (sumQty > 0) return Math.round(sumVal / sumQty);
+        const idx = _getPartnerAvgIndex();
+        const eId = prod.id ? idx.get(supLow + '|id|' + prod.id) : null;
+        const eNm = nmLow ? idx.get(supLow + '|nm|' + nmLow) : null;
+        const e = eId || eNm;
+        if (e) {
+          const sumVal = noSt ? e.vCap : e.v;
+          const sumQty = noSt ? e.qCap : e.q;
+          if (sumQty > 0) return Math.round(sumVal / sumQty);
+        }
         const sp = (prod.supplierPrices || []).find(x => (x.supplier || '').trim().toLowerCase() === supLow);
         if (sp && (Number(sp.price) || 0) > 0 && !(noSt && Number(sp.price) > 300000)) return Number(sp.price);
       }
@@ -4693,7 +4723,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             <div class="card-header" style="flex-wrap:wrap;gap:10px;justify-content:space-between;">
               <span class="card-title">Tồn kho Vật liệu (${filtered.length})</span>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <input type="text" class="input" style="width:220px;" placeholder="Tìm mã, tên, nhóm vật liệu..." value="${state.stockSearch || ''}" oninput="state.stockSearch=this.value;renderMainPreserveFocus(this)" />
+                <input id="stock-search-input" type="text" class="input" style="width:220px;" placeholder="Tìm mã, tên, nhóm vật liệu..." value="${state.stockSearch || ''}" oninput="state.stockSearch=this.value;renderKeepFocus('stock-search-input')" />
                 <select class="select" style="width:auto;" onchange="state.stockCatFilter=this.value;renderMain()">
                   <option value="all">Tất cả nhóm (${cats.length})</option>
                   ${cats.map(c => `<option value="${c}" ${catF===c?'selected':''}>${c}</option>`).join('')}
@@ -7730,14 +7760,14 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                             ${st.supList.filter(x => !x.manual).map(sp => `
                               <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:3px 6px; font-size:11.5px;">
                                 <span><strong style="color:#1e3a8a;">${sp.supplier} (TB ${sp.count}đ):</strong> <span style="color:var(--blue);font-weight:700;">${sp.price > 0 ? fmtVND(sp.price) : 'Chờ chốt giá'}</span></span>
-                                ${sp.price > 0 ? `<button type="button" class="btn btn-outline btn-sm" style="height:20px;padding:0 6px;font-size:10px;" onclick="updateProdPriceField('${p.id}','cost',${sp.price});renderMain();showToast('Đã đặt giá ${sp.supplier} làm Giá nhập chung!')">Làm giá chung</button>` : ''}
+                                ${sp.price > 0 ? `<button type="button" class="btn btn-outline btn-sm" style="height:20px;padding:0 6px;font-size:10px;" onclick="updateProdPriceField('${p.id}','cost',${sp.price});renderMain();showToast('Đã đặt giá ${String(sp.supplier||'').replace(/'/g, "\\'")} làm Giá nhập chung!')">Làm giá chung</button>` : ''}
                               </div>
                             `).join('')}
                             ${(p.supplierPrices || []).map((sp, i) => `
                               <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:3px 6px; font-size:11.5px;">
                                 <span><strong style="color:#0f172a;">${sp.supplier}:</strong> <span style="color:var(--accent);font-weight:700;">${fmtVND(sp.price)}</span></span>
                                 <span style="display:inline-flex; gap:4px; align-items:center; flex-shrink:0;">
-                                  <button type="button" class="btn btn-outline btn-sm" style="height:20px;padding:0 6px;font-size:10px;" title="Đặt giá này làm Giá nhập chung" onclick="updateProdPriceField('${p.id}','cost',${sp.price});renderMain();showToast('Đã đặt giá ${sp.supplier} làm Giá nhập chung!')">Làm giá chung</button>
+                                  <button type="button" class="btn btn-outline btn-sm" style="height:20px;padding:0 6px;font-size:10px;" title="Đặt giá này làm Giá nhập chung" onclick="updateProdPriceField('${p.id}','cost',${sp.price});renderMain();showToast('Đã đặt giá ${String(sp.supplier||'').replace(/'/g, "\\'")} làm Giá nhập chung!')">Làm giá chung</button>
                                   <button type="button" onclick="removeSupplierPrice('${p.id}',${i})" style="border:none;background:transparent;color:var(--rose);cursor:pointer;font-weight:700;padding:0 3px;">✕</button>
                                 </span>
                               </div>
@@ -9754,15 +9784,20 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                 <table>
                   <thead><tr><th>Khách hàng / Công trình</th><th>Nhóm</th><th class="text-center">Năm</th><th class="text-right">Số đơn</th><th class="text-right">Tổng mua</th><th class="text-right">Đã thanh toán</th><th class="text-right">Còn nợ / Dư</th></tr></thead>
                   <tbody>
-                    ${sumRows.length === 0 ? `<tr><td colspan="7">${renderEmptyState('Không có công trình khớp bộ lọc', 'Thử đổi năm hoặc xóa từ khóa tìm kiếm.', 'Xóa bộ lọc', "state.portalSumSearch='';state.portalSumYear='all';renderMain()")}</td></tr>` : sumRows.map(({ c, cs, bought, paid, owe, yr }) => `<tr>
-                      <td><strong>${c.name}</strong></td>
-                      <td><span class="badge badge-hq">${c.group || 'Chung'}</span></td>
-                      <td class="text-center"><span class="badge" style="background:#f1f5f9;color:#334155;">${yr}</span></td>
-                      <td class="text-right">${cs.length}</td>
-                      <td class="text-right">${fmtVND(bought)}</td>
-                      <td class="text-right" style="color:var(--emerald);">${fmtVND(paid)}</td>
-                      <td class="text-right" style="font-weight:700; color:${owe>0?'var(--rose)':'var(--emerald)'};">${owe >= 0 ? fmtVND(owe) : 'Dư ' + fmtVND(Math.abs(owe))}</td>
-                    </tr>`).join('')}
+                    ${(() => {
+                      if (sumRows.length === 0) return `<tr><td colspan="7">${renderEmptyState('Không có công trình khớp bộ lọc', 'Thử đổi năm hoặc xóa từ khóa tìm kiếm.', 'Xóa bộ lọc', "state.portalSumSearch='';state.portalSumYear='all';renderMain()")}</td></tr>`;
+                      const psLim = getTblLimit('portalSum');
+                      const slicedSum = sumRows.slice(0, psLim);
+                      return slicedSum.map(({ c, cs, bought, paid, owe, yr }) => `<tr>
+                        <td><strong>${c.name}</strong></td>
+                        <td><span class="badge badge-hq">${c.group || 'Chung'}</span></td>
+                        <td class="text-center"><span class="badge" style="background:#f1f5f9;color:#334155;">${yr}</span></td>
+                        <td class="text-right">${cs.length}</td>
+                        <td class="text-right">${fmtVND(bought)}</td>
+                        <td class="text-right" style="color:var(--emerald);">${fmtVND(paid)}</td>
+                        <td class="text-right" style="font-weight:700; color:${owe>0?'var(--rose)':'var(--emerald)'};">${owe >= 0 ? fmtVND(owe) : 'Dư ' + fmtVND(Math.abs(owe))}</td>
+                      </tr>`).join('') + renderMoreRow('portalSum', slicedSum.length, sumRows.length, 7);
+                    })()}
                   </tbody>
                 </table>
               </div>
