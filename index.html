@@ -10268,6 +10268,20 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       return !error;
     }
 
+    async function syncExistingWebPushSubscription() {
+      try {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return false;
+        if (Notification.permission !== 'granted') return false;
+        const reg = await registerPushServiceWorker();
+        if (!reg || !reg.pushManager) return false;
+        const sub = await reg.pushManager.getSubscription();
+        if (!sub) return false;
+        return await _savePushSubToSupabase(sub);
+      } catch (e) {
+        return false;
+      }
+    }
+
     async function getWebPushStatus() {
       if (_isIosNeedHomeScreen()) return { supported: true, needInstall: true, active: false };
       if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
@@ -10278,7 +10292,11 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       const reg = await registerPushServiceWorker();
       if (!reg || !reg.pushManager) return { supported: false, active: false };
       const sub = await reg.pushManager.getSubscription();
-      return { supported: true, active: !!(sub && perm === 'granted'), endpoint: sub ? sub.endpoint : '' };
+      let synced = false;
+      if (sub && perm === 'granted') {
+        synced = await _savePushSubToSupabase(sub);
+      }
+      return { supported: true, active: !!(sub && perm === 'granted'), synced, endpoint: sub ? sub.endpoint : '' };
     }
 
     async function enableLockScreenWebPush() {
@@ -10341,22 +10359,33 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       }
     }
 
-    async function testLockScreenWebPush() {
+    async function testLockScreenWebPush(sendToAllStaff) {
       try {
         if (!_sb || !_sb.functions) return showToast('Chưa kết nối Supabase Edge Function!');
         const sess = (typeof _ensureValidSupabaseSession === 'function') ? await _ensureValidSupabaseSession() : state.sbSession;
         if (!sess || !sess.access_token) return showToast('Cần đăng nhập tài khoản đã liên kết Supabase Auth để gửi thử!');
+        await syncExistingWebPushSubscription();
+        let senderEndpoint = '';
+        try { senderEndpoint = localStorage.getItem(WEB_PUSH_ENDPOINT_KEY) || ''; } catch (e) {}
         const { data, error } = await _sb.functions.invoke('send-push', {
           headers: { Authorization: 'Bearer ' + sess.access_token },
           body: {
             title: 'Khởi An VLXD Pro — Thử nghiệm',
-            body: 'Thông báo màn hình khóa đã hoạt động chuẩn xác!',
-            testOnlySelf: true,
+            body: sendToAllStaff ? 'Kiểm tra thông báo từ ' + ((state.currentUser && state.currentUser.name) || 'Nhân viên') : 'Thông báo màn hình khóa đã hoạt động chuẩn xác!',
+            testOnlySelf: !sendToAllStaff,
+            senderEndpoint: sendToAllStaff ? senderEndpoint : '',
             tag: 'ka-test-' + Date.now()
           }
         });
         if (error) throw error;
-        showToast(`Đã gửi thử Web Push (${(data && data.sent) || 0} / ${(data && data.targeted) || 0} thiết bị nhận)!`);
+        const sent = (data && data.sent) || 0;
+        const targeted = (data && data.targeted) || 0;
+        const errInfo = (data && Array.isArray(data.errors) && data.errors.length) ? (' • Lỗi: ' + data.errors[0]) : '';
+        if (targeted === 0) {
+          showToast('Chưa thấy thiết bị nào bật Web Push trên Supabase (mở điện thoại → Chuông → Bật lại thông báo khóa)!');
+        } else {
+          showToast(`Đã gửi Web Push (${sent} / ${targeted} thiết bị nhận)${errInfo}`);
+        }
       } catch (e) {
         let detail = (e && (e.message || e.error || String(e))) || 'Lỗi không xác định';
         try {
@@ -10370,10 +10399,11 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       }
     }
 
-    function _dispatchWebPush(n) {
+    async function _dispatchWebPush(n) {
       if (!_sb || !_sb.functions || _isApplyingRemote) return;
-      if (!state.sbSession && !(_sb && _sb.auth)) return;
       try {
+        const sess = (typeof _ensureValidSupabaseSession === 'function') ? await _ensureValidSupabaseSession() : state.sbSession;
+        if (!sess || !sess.access_token) return;
         let senderEndpoint = '';
         try { senderEndpoint = localStorage.getItem(WEB_PUSH_ENDPOINT_KEY) || ''; } catch (e) {}
         let customerGroup = '';
@@ -10381,7 +10411,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           const cust = state.data.customers.find(c => (c.name || '').trim().toLowerCase() === n.customer.trim().toLowerCase());
           if (cust && cust.group) customerGroup = cust.group;
         }
-        _sb.functions.invoke('send-push', {
+        await _sb.functions.invoke('send-push', {
+          headers: { Authorization: 'Bearer ' + sess.access_token },
           body: {
             title: (n && n.title) ? `Khởi An: ${n.title}` : 'Khởi An VLXD Pro',
             body: (n && n.body) ? n.body : '',
@@ -10390,7 +10421,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             senderEndpoint,
             tag: 'ka-' + ((n && n.type) || 'info') + '-' + Date.now()
           }
-        }).catch(() => {});
+        });
       } catch (e) {}
     }
 
@@ -10491,11 +10522,13 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             txt.innerHTML = '<span style="color:var(--rose);font-weight:600;">Đang bị chặn trong cài đặt trình duyệt</span>';
             act.innerHTML = '';
           } else if (st.active) {
-            txt.innerHTML = '<span style="color:var(--emerald);font-weight:700;">Đã bật trên thiết bị này</span>';
-            act.innerHTML = `<button type="button" class="btn btn-outline btn-sm" onclick="testLockScreenWebPush()">Gửi thử</button><button type="button" class="btn btn-outline btn-sm" style="color:var(--rose)" onclick="disableLockScreenWebPush()">Tắt</button>`;
+            txt.innerHTML = st.synced
+              ? '<span style="color:var(--emerald);font-weight:700;">Đã bật & đồng bộ máy chủ</span>'
+              : '<span style="color:#b45309;font-weight:600;">Đã bật trên máy này (chưa đồng bộ máy chủ)</span>';
+            act.innerHTML = `<button type="button" class="btn btn-outline btn-sm" onclick="testLockScreenWebPush(false)">Gửi thử máy này</button><button type="button" class="btn btn-outline btn-sm" style="color:var(--blue);border-color:#bfdbfe;" onclick="testLockScreenWebPush(true)">Đẩy thử máy khác</button><button type="button" class="btn btn-outline btn-sm" style="color:var(--rose)" onclick="disableLockScreenWebPush()">Tắt</button>`;
           } else {
             txt.innerHTML = '<span style="color:#64748b;">Chưa bật</span>';
-            act.innerHTML = `<button type="button" class="btn btn-primary btn-sm" onclick="enableLockScreenWebPush()">Bật thông báo khóa</button>`;
+            act.innerHTML = `<button type="button" class="btn btn-primary btn-sm" onclick="enableLockScreenWebPush()">Bật thông báo khóa</button><button type="button" class="btn btn-outline btn-sm" style="color:var(--blue);border-color:#bfdbfe;" onclick="testLockScreenWebPush(true)">Đẩy thử máy khác</button>`;
           }
         });
       }
@@ -10901,6 +10934,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           if (state.currentUser && state.currentUser.role !== 'customer') {
             _reconcileAllContractDeposits(true);
             _normalizeCustomerStatuses(true);
+          }
+          if (activeSession && typeof syncExistingWebPushSubscription === 'function') {
+            syncExistingWebPushSubscription();
           }
           if (state.currentUser) {
             if (typeof renderNavs === 'function') renderNavs();
