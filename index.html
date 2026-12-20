@@ -5379,6 +5379,38 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       showToast('Đã tải file sao lưu toàn bộ dữ liệu (.json)!');
     }
 
+    function applySalesPatchRestore(parsed, sourceName) {
+      const patchSales = Array.isArray(parsed && parsed.sales) ? parsed.sales : [];
+      const patchPurs = Array.isArray(parsed && parsed.purchases) ? parsed.purchases : [];
+      const patchRets = Array.isArray(parsed && parsed.purchaseReturns) ? parsed.purchaseReturns : [];
+      const demoIds = new Set(['s1','s2','p1','p2','p3','p4']);
+      const curSales = Array.isArray(state.data.sales) ? state.data.sales : [];
+      const keptSales = curSales.filter(s => s && s.id && !String(s.id).startsWith('xl_') && !demoIds.has(s.id));
+      const curPurs = Array.isArray(state.data.purchases) ? state.data.purchases : [];
+      const shouldRestorePurs = patchPurs.length > 0 && curPurs.length < 100;
+      const keptPurs = shouldRestorePurs ? curPurs.filter(p => p && p.id && !String(p.id).startsWith('pnx_') && !demoIds.has(p.id)) : curPurs;
+      const curRets = Array.isArray(state.data.purchaseReturns) ? state.data.purchaseReturns : [];
+      const shouldRestoreRets = patchRets.length > 0 && curRets.length === 0;
+
+      state.data.sales = [...keptSales, ...patchSales];
+      if (shouldRestorePurs) {
+        state.data.purchases = [...keptPurs, ...patchPurs];
+      }
+      if (shouldRestoreRets) {
+        state.data.purchaseReturns = [...patchRets];
+      }
+      logAudit('Khôi phục & ghép Excel', `${sourceName}: +${patchSales.length} đơn cũ, giữ ${keptSales.length} đơn mới${shouldRestorePurs ? `, +${patchPurs.length} phiếu nhập cũ (giữ ${keptPurs.length} mới)` : ''}`);
+      window._allowForceShrinkSync = true;
+      saveData();
+      if (typeof pushChangedKeysToCloud === 'function') {
+        pushChangedKeysToCloud(true, true).then(() => {
+          showToast(`✅ Đã khôi phục ${patchSales.length} đơn cũ + giữ ${keptSales.length} đơn mới & đồng bộ mây!`);
+        }).catch(() => {});
+      }
+      renderMain();
+      return { keptSalesCount: keptSales.length, restoredSalesCount: patchSales.length, shouldRestorePurs, keptPursCount: keptPurs.length, restoredPursCount: shouldRestorePurs ? patchPurs.length : 0 };
+    }
+
     function importBackupJSON(inputEl) {
       const file = inputEl && inputEl.files && inputEl.files[0];
       if (!file) return;
@@ -5386,6 +5418,24 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       reader.onload = ev => {
         try {
           const parsed = JSON.parse(String(ev.target.result || ''));
+          if (parsed && parsed.app === 'KhoiAnVLXD_SalesPatch' && Array.isArray(parsed.sales)) {
+            const curNewSales = (state.data.sales || []).filter(s => s && s.id && !String(s.id).startsWith('xl_') && s.id !== 's1' && s.id !== 's2');
+            const curPurs = (state.data.purchases || []);
+            const willRestorePurs = Array.isArray(parsed.purchases) && parsed.purchases.length > 0 && curPurs.length < 100;
+            const purMsg = willRestorePurs
+              ? `Khôi phục thêm ${parsed.purchases.length} phiếu nhập cũ + GIỮ NGUYÊN ${curPurs.length} phiếu nhập mới.`
+              : `Giữ nguyên ${curPurs.length} phiếu nhập hiện tại.`;
+            askConfirmDelete(
+              `Khôi phục ${parsed.sales.length} đơn bán cũ từ Excel + GIỮ NGUYÊN ${curNewSales.length} đơn mới hiện tại (Sổ quỹ, Khách hàng, Hợp đồng giữ nguyên 100%). ${purMsg}`,
+              () => {
+                const res = applySalesPatchRestore(parsed, file.name);
+                showToast(`Đã ghép ${res.restoredSalesCount} đơn cũ + ${res.keptSalesCount} đơn mới!`);
+              },
+              'Khôi phục & Ghép Bán hàng 2026',
+              'Ghép & Đồng bộ ngay'
+            );
+            return;
+          }
           const candidate = (parsed && parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed;
           if (!candidate || !Array.isArray(candidate.products) || !Array.isArray(candidate.users)) {
             return showToast('File sao lưu không đúng định dạng Khởi An VLXD!');
@@ -5781,7 +5831,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
               <button type="button" class="btn btn-emerald btn-sm" onclick="exportBackupJSON()">💾 Sao lưu Toàn bộ (.json)</button>
-              <label class="btn btn-outline btn-sm" style="cursor:pointer;">♻ Khôi phục từ file (.json)<input type="file" accept=".json,application/json" style="display:none;" onchange="importBackupJSON(this)" /></label>
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;">♻ Khôi phục / Ghép dữ liệu (.json)<input type="file" accept=".json,application/json" style="display:none;" onchange="importBackupJSON(this)" /></label>
               <button type="button" class="btn btn-outline btn-sm" onclick="restoreSafetySnapshotFromIDB()">🛟 Khôi phục bản tự động trên máy</button>
               <button type="button" class="btn btn-outline btn-sm" onclick="openExcelImportModal('products')">📥 Nhập Excel / CSV</button>
               <button type="button" class="btn btn-rose btn-sm" onclick="openProductionResetModal()">🚀 Khởi tạo Chạy Thật / Dọn Dữ Liệu Mẫu</button>
