@@ -4732,7 +4732,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         state.data.cashbook.unshift({
           id: 'c' + Date.now(), branch: state.posBranch, date: todayStr, type: 'in',
           category: 'Thu tiền hàng', customer: customer,
-          staff: state.currentUser ? state.currentUser.name : 'Tuấn KA', content: `Thu tiền đơn ${order.code} - ${customer}`,
+          staff: typeof _normalizeCashStaff === 'function' ? _normalizeCashStaff(state.currentUser ? state.currentUser.name : 'Tuấn KA') : (state.currentUser ? state.currentUser.name : 'Tuấn KA'), content: `Thu tiền đơn ${order.code} - ${customer}`,
           note: `Đơn ${order.code}`, amount: paid
         });
       }
@@ -4838,6 +4838,12 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       'Công ty'
     ];
 
+    function _normalizeCashStaff(st) {
+      const s = String(st || '').trim();
+      if (/^(chị\s*phí|phí\s*ka|phí\s*kế\s*toán)/i.test(s)) return 'Phí KA';
+      return s;
+    }
+
     function renderCashbook(el) {
       const catFilter = state.cbCatFilter || 'all';
       const list = (state.data.cashbook || []).filter(c => (state.branch === 'all' || c.branch === state.branch) && (catFilter === 'all' || (c.category || 'Công ty') === catFilter));
@@ -4892,10 +4898,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           (!repFrom || (c.date || '') >= repFrom) &&
           (!repTo || (c.date || '') <= repTo)
         );
-        const repStaffNames = Array.from(new Set(['Tuấn KA', 'Phí KA', ...repList.map(c => c.staff).filter(st => st && st !== 'Nội bộ')]));
+        const repStaffNames = Array.from(new Set(['Tuấn KA', 'Phí KA', ...repList.map(c => _normalizeCashStaff(c.staff)).filter(st => st && st !== 'Nội bộ')]));
         const staffStats = repStaffNames.map(st => {
-          const sIn = repList.filter(c => c.type === 'in' && c.staff === st).reduce((s, c) => s + (c.amount || 0), 0);
-          const sOut = repList.filter(c => c.type === 'out' && c.staff === st).reduce((s, c) => s + (c.amount || 0), 0);
+          const sIn = repList.filter(c => c.type === 'in' && _normalizeCashStaff(c.staff) === st).reduce((s, c) => s + (c.amount || 0), 0);
+          const sOut = repList.filter(c => c.type === 'out' && _normalizeCashStaff(c.staff) === st).reduce((s, c) => s + (c.amount || 0), 0);
           return { name: st, inAmt: sIn, outAmt: sOut, diff: sIn - sOut };
         });
         const repPlMap = {};
@@ -10868,9 +10874,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     }
 
     function openStaffCashStatement(staffName, fromDate, toDate) {
+      const normTarget = _normalizeCashStaff(staffName);
       const txs = (state.data.cashbook || []).filter(c =>
         (state.branch === 'all' || c.branch === state.branch) &&
-        c.staff === staffName &&
+        _normalizeCashStaff(c.staff) === normTarget &&
         (!fromDate || (c.date || '') >= fromDate) &&
         (!toDate || (c.date || '') <= toDate)
       );
