@@ -500,6 +500,10 @@
       tbody tr:hover td { background: #f8fafc; }
     }
     .ka-alert-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: linear-gradient(135deg, #fffbeb 0%, #fff7ed 100%); border: 1px solid #fed7aa; }
+    @media (max-width: 1366px) and (min-width: 769px) {
+      th, td { padding: 7px 7px; font-size: 12px; }
+      .kh-table th, .kh-table td { padding: 6px 5px; font-size: 11.5px; }
+    }
     .ka-alert-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid transparent; cursor: pointer; background: #ffffff; color: #0f172a; box-shadow: 0 1px 2px rgba(15,23,42,0.05); }
     .ka-proof-box { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; background: #f8fafc; border: 1px dashed #cbd5e1; }
     .ka-proof-thumb { width: 42px; height: 42px; border-radius: 6px; object-fit: cover; border: 1px solid #cbd5e1; cursor: pointer; flex-shrink: 0; }
@@ -653,7 +657,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
-    const APP_VERSION = '2026.12.21-2';
+    const APP_VERSION = '2026.12.21-3';
     const STORAGE_KEY = 'khoi_an_vlxd_rbac_v3';
     let _updateBannerShown = false;
     function applyAppUpdateNow(remoteVer) {
@@ -2543,8 +2547,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
 
           ${(() => {
             const al = getExecutiveAlerts();
-            if (!al.lowStock.length && !al.overdueCustomers.length && !al.unpricedPur) return '';
+            const needBackup = hasPerm(u, 'admin') && typeof isBackupDue === 'function' && isBackupDue();
+            if (!al.lowStock.length && !al.overdueCustomers.length && !al.unpricedPur && !needBackup) return '';
             return `<div id="ov-ceo-alerts" class="ka-alert-strip">
+              ${needBackup ? `<button type="button" class="ka-alert-pill" style="border-color:#86efac;color:#15803d;background:#f0fdf4;display:inline-flex;align-items:center;" onclick="exportBackupJSON()">${ico14('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>')}Sao lưu tuần này (.json)</button><button type="button" class="btn btn-outline btn-sm" style="height:26px;padding:0 8px;font-size:11px;" onclick="snoozeBackupReminder()">Nhắc sau</button>` : ''}
               <span style="font-size:12px;font-weight:800;color:#9a3412;display:inline-flex;align-items:center;">${ico14('<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>')}Cảnh báo Điều hành:</span>
               ${al.lowStock.length ? `<button type="button" class="ka-alert-pill" style="border-color:#fed7aa;color:#b45309;display:inline-flex;align-items:center;" onclick="openCeoAlertModal('stock')">${ico14('<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>')}${al.lowStock.length} hàng tồn thấp</button>` : ''}
               ${al.overdueCustomers.length ? `<button type="button" class="ka-alert-pill" style="border-color:#fecaca;color:#b91c1c;display:inline-flex;align-items:center;" onclick="openCeoAlertModal('debt')">${ico14('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>')}${al.overdueCustomers.length} khách nợ &gt; 30 ngày</button>` : ''}
@@ -4241,7 +4247,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           <div><strong>Tổng cộng: ${fmtVND(s.total)}</strong></div>
           <div>Đã thanh toán: ${fmtVND(s.paid)} • Còn nợ: <strong>${fmtVND(Math.max(0, s.total - s.paid))}</strong></div>
         </div>
-        ${s.proofPhoto ? `<div style="margin-top:12px;padding-top:10px;border-top:1px dashed #cbd5e1;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;">📷 Ảnh phiếu cân / Biên bản ký nhận:</div><img src="${s.proofPhoto}" alt="Phiếu cân ${s.code}" style="max-width:100%;max-height:320px;border-radius:8px;border:1px solid #cbd5e1;" /></div>` : ''}
+        ${s.proofPhoto ? `<div style="margin-top:12px;padding-top:10px;border-top:1px dashed #cbd5e1;"><div style="font-size:12px;font-weight:700;margin-bottom:6px;display:inline-flex;align-items:center;">${ico14('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>')}Ảnh phiếu cân / Biên bản ký nhận:</div><img src="${s.proofPhoto}" alt="Phiếu cân ${s.code}" style="max-width:100%;max-height:320px;border-radius:8px;border:1px solid #cbd5e1;" /></div>` : ''}
       `;
       document.getElementById('invoice-modal').classList.add('open');
     }
@@ -5582,10 +5588,38 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       const note = elVal('cb-note');
       if (amount <= 0) return showToast('Vui lòng nhập số tiền > 0!');
       if (!content) return showToast('Vui lòng nhập Nội dung!');
+      if (!state.editingCashbookId && state.cbFormTab === 'sup' && !supplier) {
+        return showToast('Vui lòng chọn Nhà cung cấp cần thanh toán!');
+      }
       const _cbInputDate = elVal('cb-date') || state.cbDate || new Date().toISOString().slice(0, 10);
       const _cbChkDate = state.editingCashbookId ? ((state.data.cashbook || []).find(x => x.id === state.editingCashbookId) || {}).date : _cbInputDate;
       if (!guardMonthUnlocked(_cbChkDate, state.editingCashbookId ? 'sửa phiếu quỹ' : 'lập phiếu quỹ mới')) return;
       if (!state.data.cashbook) state.data.cashbook = [];
+      if (!state.editingCashbookId && !window._cbBypassDupCheck) {
+        const dupOrderMatch = `${content} ${note}`.match(/\b(HD-\d+|XL-\d+)\b/i);
+        if (type === 'in' && dupOrderMatch) {
+          const ordCode = dupOrderMatch[1].toUpperCase();
+          const ord = (state.data.sales || []).find(s => (s.code || '').toUpperCase() === ordCode);
+          if (ord && ((ord.total || 0) - (ord.paid || 0)) <= 0) {
+            askConfirmDelete(`Đơn ${ordCode} đã thu đủ tiền trên hệ thống. Bạn vẫn muốn lập thêm phiếu thu ${fmtVND(amount)}?`, () => {
+              window._cbBypassDupCheck = true;
+              try { addCashbookTx(); } finally { window._cbBypassDupCheck = false; }
+            }, 'Cảnh báo thu trùng đơn hàng', 'Lưu tiếp');
+            return;
+          }
+        }
+        const sameDayDup = (state.data.cashbook || []).find(c =>
+          c.date === _cbInputDate && c.type === type && Number(c.amount || 0) === amount &&
+          (c.customer || '') === customer && (c.supplier || '') === supplier && (c.content || '').trim().toLowerCase() === content.toLowerCase()
+        );
+        if (sameDayDup) {
+          askConfirmDelete(`Hôm nay (${fmtDateVN(_cbInputDate)}) đã có phiếu "${content}" đúng ${fmtVND(amount)}. Bạn có chắc muốn lưu thêm 1 phiếu giống hệt không?`, () => {
+            window._cbBypassDupCheck = true;
+            try { addCashbookTx(); } finally { window._cbBypassDupCheck = false; }
+          }, 'Cảnh báo phiếu trùng lặp', 'Lưu tiếp');
+          return;
+        }
+      }
 
       // Tự động trừ công nợ Khách hàng khi Thu
       if (type === 'in' && customer && customer !== 'KL') {
@@ -5760,6 +5794,20 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     // ==========================================
     // BƯỚC 1: CHẠY THẬT, SAO LƯU JSON & NHẬP EXCEL/CSV
     // ==========================================
+    function isBackupDue() {
+      try {
+        const snooze = Number(localStorage.getItem('ka_backup_snooze_until') || '0');
+        if (snooze > Date.now()) return false;
+        const last = Number(localStorage.getItem('ka_last_backup_ts') || '0');
+        if (!last) return true;
+        return (Date.now() - last) > 7 * 86400 * 1000;
+      } catch (e) { return false; }
+    }
+    function snoozeBackupReminder() {
+      try { localStorage.setItem('ka_backup_snooze_until', String(Date.now() + 24 * 3600 * 1000)); } catch (e) {}
+      renderMain();
+      showToast('Sẽ nhắc lại sao lưu sau 24 giờ!');
+    }
     function exportBackupJSON() {
       const payload = {
         app: 'KhoiAnVLXD_Pro',
@@ -5772,8 +5820,13 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       a.href = URL.createObjectURL(blob);
       a.download = `KhoiAnVLXD_Backup_${stamp}.json`;
       a.click();
+      try {
+        localStorage.setItem('ka_last_backup_ts', String(Date.now()));
+        localStorage.removeItem('ka_backup_snooze_until');
+      } catch (e) {}
       logAudit('Sao lưu dữ liệu', `Xuất file JSON (${(state.data.sales||[]).length} đơn bán, ${(state.data.purchases||[]).length} phiếu nhập)`);
       saveData();
+      if (typeof renderMain === 'function') renderMain();
       showToast('Đã tải file sao lưu toàn bộ dữ liệu (.json)!');
     }
 
@@ -6089,7 +6142,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       const stats = _excelImportState.stats;
       document.getElementById('print-area').innerHTML = `
         <div style="padding-right:68px;margin-bottom:12px;">
-          <h3 style="margin:0;font-size:16px;color:#0f172a;">📥 Nhập Danh Mục Từ Excel / CSV</h3>
+          <h3 style="margin:0;font-size:16px;color:#0f172a;display:inline-flex;align-items:center;">${ico14('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/>')}Nhập Danh Mục Từ Excel / CSV</h3>
           <div style="font-size:12px;color:#64748b;margin-top:2px;">Hỗ trợ file <b>.xlsx, .xls, .csv</b> — tự nhận diện cột tiếng Việt, xem trước rồi mới lưu.</div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
@@ -6099,7 +6152,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             <option value="suppliers" ${t==='suppliers'?'selected':''}>Nhà cung cấp / Đối tác</option>
           </select>
           <button type="button" class="btn btn-outline btn-sm" onclick="downloadSampleImportCSV('${t}')">⬇ Tải file mẫu Excel/CSV</button>
-          <label class="btn btn-primary btn-sm" style="cursor:pointer;">📂 Chọn file Excel / CSV<input id="imp-xl-file" type="file" accept=".xlsx,.xls,.csv" style="display:none;" onchange="handleExcelImportFile(this)" /></label>
+          <label class="btn btn-primary btn-sm" style="cursor:pointer;">${ico14('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>')}Chọn file Excel / CSV<input id="imp-xl-file" type="file" accept=".xlsx,.xls,.csv" style="display:none;" onchange="handleExcelImportFile(this)" /></label>
         </div>
         <div id="imp-xl-err" role="alert" style="display:none;color:var(--danger);font-size:12px;font-weight:600;margin-bottom:8px;"></div>
         ${stats ? `
@@ -6122,7 +6175,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;">
             <button type="button" class="btn btn-outline" onclick="_excelImportState={type:'${t}',fileName:'',rows:[],stats:null};document.getElementById('invoice-modal').classList.remove('open')">Hủy</button>
-            <button type="button" class="btn btn-emerald" onclick="confirmExcelImport()">✅ Xác nhận Nhập (${preview.length} dòng)</button>
+            <button type="button" class="btn btn-emerald" onclick="confirmExcelImport()">${ico14('<polyline points="20 6 9 17 4 12"/>')}Xác nhận Nhập (${preview.length} dòng)</button>
           </div>
         ` : `<div class="ka-empty-state" style="border:1px dashed #cbd5e1;border-radius:10px;"><strong>Chưa chọn file dữ liệu</strong><p>Tải file mẫu hoặc chọn sẵn file Excel (.xlsx) / CSV danh mục của công ty.</p></div>`}
       `;
@@ -8147,7 +8200,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                             <div style="font-weight:700;color:var(--blue)">${fmtVND(st.marketPrice)}</div>
                             ${st.lastSellDate ? `<div style="font-size:10px;color:var(--muted);">Gần nhất: ${fmtDateVN(st.lastSellDate)}</div>` : (st.marketPrice === 0 ? `<div style="font-size:10px;color:#b45309;">Chưa có giá bán</div>` : '')}
                           </td>
-                          <td class="text-right" style="font-weight:700;">${isNoStockProduct(p) ? '<span class="badge" style="background:#f1f5f9;color:#475569;">Không tồn kho</span>' : `${getStockDisplay(p)} ${p.unit}${(p.minStock > 0 && getStockDisplay(p) <= p.minStock) ? `<div style="font-size:10px;color:#b45309;font-weight:700;">⚠ Tồn thấp (≤${p.minStock})</div>` : ''}`}</td>
+                          <td class="text-right" style="font-weight:700;">${isNoStockProduct(p) ? '<span class="badge" style="background:#f1f5f9;color:#475569;">Không tồn kho</span>' : `${getStockDisplay(p)} ${p.unit}${(p.minStock > 0 && getStockDisplay(p) <= p.minStock) ? `<div style="font-size:10px;color:#b45309;font-weight:700;">${ico14('<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>')}Tồn thấp (≤${p.minStock})</div>` : ''}`}</td>
                           <td class="text-right" style="white-space:nowrap;">
                             <button class="btn btn-outline btn-sm" onclick="openEditProdModal('${p.id}')">Sửa</button>
                             <button class="btn btn-outline btn-sm" style="color:var(--rose)" onclick="deleteProductItem('${p.id}')">Xóa</button>
