@@ -4542,10 +4542,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             else p.stockCN = Math.max(0, p.stockCN - wqty);
           }
         } else {
-          if (!state.editingSaleId) c.cost = 0; // Chờ kế toán chốt giá bên Mua hàng
+          c.cost = Number(c.cost) || 0;
           const sqty = c.supQty !== undefined ? c.supQty : c.qty;
           if (!directBySup[c.supplier]) directBySup[c.supplier] = [];
-          directBySup[c.supplier].push({ productId: c.productId, name: c.name, unit: c.unit, qty: sqty, price: 0 });
+          directBySup[c.supplier].push({ productId: c.productId, name: c.name, unit: c.unit, qty: sqty, price: Number(c.cost) || 0 });
         }
         if (!state.editingSaleId) {
           const itemTotal = c.qty * c.price;
@@ -4626,11 +4626,13 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           Object.entries(directBySup).forEach(([sup, items]) => {
             if (lockedSups.has(sup)) return;
             const pCode = generateUniqueCode('PN', state.data.purchases);
+            const pTotal = Math.round(items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0));
+            const hasMissing = items.some(it => (Number(it.price) || 0) <= 0);
             state.data.purchases.unshift({
               id: 'pn' + Date.now() + Math.random(), code: pCode,
               date: old.date || todayStr, branch: state.posBranch, supplier: sup,
-              items, total: 0, paid: 0, linkedSaleId: old.id, linkedSaleCode: old.code,
-              note: `Tự động từ đơn bán ${old.code} (Chờ KT chốt giá)`
+              items, total: pTotal, paid: 0, linkedSaleId: old.id, linkedSaleCode: old.code,
+              note: hasMissing ? `Tự động từ đơn bán ${old.code} (Chờ KT chốt giá)` : `Tự động từ đơn bán ${old.code}`
             });
           });
           old.date = todayStr; old.branch = state.posBranch; old.customer = customer; old.address = address;
@@ -4692,14 +4694,16 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           return;
         }
       }
-      // Tạo phiếu nhập tự động (0 đ — Chờ KT chốt giá) cho từng NCC giao thẳng
+      // Tạo phiếu nhập tự động cho từng NCC giao thẳng (lấy giá nhập nếu KT đã điền, nếu trống thì 0 đ — Chờ KT chốt giá)
       Object.entries(directBySup).forEach(([sup, items]) => {
         const pCode = generateUniqueCode('PN', state.data.purchases);
+        const pTotal = Math.round(items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0));
+        const hasMissing = items.some(it => (Number(it.price) || 0) <= 0);
         state.data.purchases.unshift({
           id: 'pn' + Date.now() + Math.random(), code: pCode,
           date: todayStr, branch: state.posBranch, supplier: sup, importType: 'Chi nhánh',
-          items, total: 0, paid: 0, linkedSaleId: newOrderId, linkedSaleCode: newOrderCode,
-          note: `Tự động từ đơn bán ${newOrderCode} (Chờ KT chốt giá)`
+          items, total: pTotal, paid: 0, linkedSaleId: newOrderId, linkedSaleCode: newOrderCode,
+          note: hasMissing ? `Tự động từ đơn bán ${newOrderCode} (Chờ KT chốt giá)` : `Tự động từ đơn bán ${newOrderCode}`
         });
       });
       const order = {
