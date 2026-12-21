@@ -3096,6 +3096,50 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       return Array.from(arr).sort((a, b) => getBatchRank(a) - getBatchRank(b) || String(a).localeCompare(String(b), 'vi'));
     }
 
+    function _buildConsolidatedSummary(filteredSales, activeBatches) {
+      const map = new Map();
+      const batchList = sortBatchLabels(new Set((activeBatches && activeBatches.length ? activeBatches : (filteredSales || []).map(s => s.batch || 'Đợt 1'))));
+      (filteredSales || []).forEach(s => {
+        if (s.isDiscount) return;
+        const b = s.batch || 'Đợt 1';
+        const isRet = !!s.isReturn;
+        (s.items || []).forEach(it => {
+          const name = (it.name || '').trim() || 'Hàng hóa';
+          const unit = (it.unit || '').trim();
+          const price = Number(it.price || 0);
+          const qty = Number(it.qty || 0);
+          const key = `${name.toLowerCase()}|${unit.toLowerCase()}|${price}`;
+          let row = map.get(key);
+          if (!row) {
+            row = { name, unit, price, outQty: 0, retQty: 0, netQty: 0, netTotal: 0, byBatch: {} };
+            map.set(key, row);
+          }
+          if (!row.byBatch[b]) row.byBatch[b] = { netQty: 0, netTotal: 0 };
+          if (isRet) {
+            row.retQty += qty;
+            row.netQty -= qty;
+            row.netTotal -= qty * price;
+            row.byBatch[b].netQty -= qty;
+            row.byBatch[b].netTotal -= qty * price;
+          } else {
+            row.outQty += qty;
+            row.netQty += qty;
+            row.netTotal += qty * price;
+            row.byBatch[b].netQty += qty;
+            row.byBatch[b].netTotal += qty * price;
+          }
+        });
+      });
+      const rows = Array.from(map.values()).map(r => ({
+        ...r,
+        outQty: Math.round(r.outQty * 1000) / 1000,
+        retQty: Math.round(r.retQty * 1000) / 1000,
+        netQty: Math.round(r.netQty * 1000) / 1000,
+        netTotal: Math.round(r.netTotal)
+      }));
+      return { rows, batchList };
+    }
+
     function openConsolidatedStatementModal(selectedCust, selectedBatches, selectedGroup, custQuery) {
       const grp = selectedGroup !== undefined ? selectedGroup : (state._csGroup || 'all');
       const rawQ = custQuery !== undefined ? custQuery : (state._csQuery || '');
@@ -3170,7 +3214,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         modal.style.paddingTop = '3vh';
         document.body.appendChild(modal);
       }
-      window._csData = { cust, activeBatches, filteredSales, contract, totalGoods, totalReturn: totalReturn + totalDiscount, totalDiscount, netTotal, totalPaid, finalDebt, cashPayments };
+      const csSummary = _buildConsolidatedSummary(filteredSales, activeBatches);
+      const csMode = state._csViewMode || 'detail';
+      window._csData = { cust, activeBatches, filteredSales, contract, totalGoods, totalReturn: totalReturn + totalDiscount, totalDiscount, netTotal, totalPaid, finalDebt, cashPayments, csSummary, csMode };
       const allGroups = getAllCustomerGroups();
       const custGrp = custGrpMap[(cust || '').trim().toLowerCase()] || 'Chưa phân nhóm';
       const safeCustEsc = String(cust || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -3208,7 +3254,62 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
               </div>
             </div>
 
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+              <div style="display:inline-flex;background:#e2e8f0;padding:3px;border-radius:8px;gap:3px;">
+                <button type="button" class="btn btn-sm ${csMode==='detail'?'btn-primary':'btn-outline'}" style="border:none;height:28px;padding:0 10px;font-size:12px;" onclick="state._csViewMode='detail';openConsolidatedStatementModal('${safeCustEsc}', window._csData.activeBatches, state._csGroup || 'all', state._csQuery || '')">Chi tiết theo ngày</button>
+                <button type="button" class="btn btn-sm ${csMode==='summary'?'btn-primary':'btn-outline'}" style="border:none;height:28px;padding:0 10px;font-size:12px;" onclick="state._csViewMode='summary';openConsolidatedStatementModal('${safeCustEsc}', window._csData.activeBatches, state._csGroup || 'all', state._csQuery || '')">Tổng hợp mặt hàng</button>
+                <button type="button" class="btn btn-sm ${csMode==='by_batch'?'btn-primary':'btn-outline'}" style="border:none;height:28px;padding:0 10px;font-size:12px;" onclick="state._csViewMode='by_batch';openConsolidatedStatementModal('${safeCustEsc}', window._csData.activeBatches, state._csGroup || 'all', state._csQuery || '')">Tổng hợp theo từng đợt</button>
+              </div>
+              <span style="font-size:11.5px;color:#64748b;">${csMode==='detail' ? `${filteredSales.length} đơn hàng` : `${csSummary.rows.length} dòng mặt hàng • ${csSummary.batchList.length} đợt`}</span>
+            </div>
+
             <div class="table-scroll">
+              ${csMode === 'summary' ? `
+                <table>
+                  <thead><tr><th class="text-center">STT</th><th>Hàng hoá</th><th class="text-center">ĐVT</th><th class="text-right">SL xuất</th><th class="text-right">Trả về</th><th class="text-right">Thực nhận</th><th class="text-right">Đơn giá</th><th class="text-right">Thành tiền</th></tr></thead>
+                  <tbody>
+                    ${csSummary.rows.length === 0 ? '<tr><td colspan="8" class="text-center" style="padding:18px;color:var(--muted);">Chưa có dữ liệu mặt hàng trong bộ lọc.</td></tr>' : csSummary.rows.map((r, idx) => `
+                      <tr>
+                        <td class="text-center">${idx + 1}</td>
+                        <td><strong>${r.name}</strong></td>
+                        <td class="text-center">${r.unit || '—'}</td>
+                        <td class="text-right">${r.outQty}</td>
+                        <td class="text-right" style="color:${r.retQty>0?'var(--rose)':'var(--muted)'};">${r.retQty > 0 ? '-' + r.retQty : '0'}</td>
+                        <td class="text-right" style="font-weight:700;">${r.netQty}</td>
+                        <td class="text-right">${fmtVND(r.price)}</td>
+                        <td class="text-right" style="font-weight:700;color:${r.netTotal<0?'var(--rose)':'#0f172a'};">${fmtVND(r.netTotal)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              ` : csMode === 'by_batch' ? `
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="text-center">STT</th><th>Hàng hoá</th><th class="text-center">ĐVT</th><th class="text-right">Đơn giá</th>
+                      ${csSummary.batchList.map(b => `<th class="text-right">${b}</th>`).join('')}
+                      <th class="text-right">Tổng SL</th><th class="text-right">Tổng tiền</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${csSummary.rows.length === 0 ? `<tr><td colspan="${6 + csSummary.batchList.length}" class="text-center" style="padding:18px;color:var(--muted);">Chưa có dữ liệu mặt hàng trong bộ lọc.</td></tr>` : csSummary.rows.map((r, idx) => `
+                      <tr>
+                        <td class="text-center">${idx + 1}</td>
+                        <td><strong>${r.name}</strong></td>
+                        <td class="text-center">${r.unit || '—'}</td>
+                        <td class="text-right">${fmtVND(r.price)}</td>
+                        ${csSummary.batchList.map(b => {
+                          const cell = r.byBatch[b];
+                          const q = cell ? Math.round(cell.netQty * 1000) / 1000 : 0;
+                          return `<td class="text-right" style="color:${q<0?'var(--rose)':(q>0?'#0f172a':'var(--muted)')};">${q !== 0 ? q : '—'}</td>`;
+                        }).join('')}
+                        <td class="text-right" style="font-weight:700;">${r.netQty}</td>
+                        <td class="text-right" style="font-weight:700;color:${r.netTotal<0?'var(--rose)':'var(--blue)'};">${fmtVND(r.netTotal)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              ` : `
               <table>
                 <thead><tr><th>Ngày</th><th>Mã đơn</th><th>Đợt</th><th>Hàng hoá</th><th class="text-right">SL</th><th class="text-right">Đơn giá</th><th class="text-right">Thành tiền</th><th>Loại giá / Ghi chú</th></tr></thead>
                 <tbody>
@@ -3230,6 +3331,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                   })).join('')}
                 </tbody>
               </table>
+              `}
             </div>
 
             <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;background:#f8fafc;padding:12px;border-radius:8px;font-size:12px;">
