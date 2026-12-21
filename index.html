@@ -10994,6 +10994,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         let changed = false;
         _isApplyingRemote = true;
         rows.forEach(row => {
+          if (row.data === undefined || row.data === null) return;
           const raw = JSON.stringify(row.data);
           _lastUpdatedAt[row.key] = row.updated_at || '';
           if (Array.isArray(row.data)) _cloudCounts[row.key] = row.data.length;
@@ -11023,6 +11024,15 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         .on('postgres_changes', { event: '*', schema: 'public', table: 'app_store' }, payload => {
           const row = payload.new;
           if (!row || !SYNC_KEYS.includes(row.key)) return;
+          if (row.data === undefined || row.data === null) {
+            if (typeof pullUpdatedCloudKeys === 'function') pullUpdatedCloudKeys();
+            return;
+          }
+          const curArr = state.data[row.key];
+          if (SHRINK_PROTECTED_KEYS.has(row.key) && Array.isArray(curArr) && curArr.length >= 10 && Array.isArray(row.data) && row.data.length < Math.floor(curArr.length * 0.5)) {
+            if (typeof pullUpdatedCloudKeys === 'function') pullUpdatedCloudKeys();
+            return;
+          }
           const localRaw = state.data[row.key] !== undefined ? JSON.stringify(state.data[row.key]) : '';
           if (_lastHashes[row.key] && _lastHashes[row.key] !== localRaw) return;
           const raw = JSON.stringify(row.data);
