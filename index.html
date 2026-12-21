@@ -6588,14 +6588,38 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       document.getElementById('ct-modal').classList.add('open');
     }
 
+    function _isCashbookOwnedByContract(cb, contractCode) {
+      if (!cb || !contractCode) return false;
+      const matchesCode = (cb.note && cb.note.includes(contractCode)) || (cb.content && cb.content.includes(contractCode));
+      return !!(matchesCode && (cb.category === 'Thu tiền cọc HĐ' || (cb.note && cb.note.includes('Hợp đồng ')) || (cb.content && cb.content.includes('cọc HĐ'))));
+    }
+
     function deleteContractById(id) {
       const idx = state.data.contracts.findIndex(x => x.id === id);
       if (idx === -1) return;
       const c = state.data.contracts[idx];
-      askConfirmDelete(`Bạn có chắc chắn muốn xóa ${c.type==='contract'?'Hợp đồng':'Báo giá'} "${c.code}" (${c.customer})?`, () => {
+      const linkedCash = (c.type === 'contract' && c.code)
+        ? (state.data.cashbook || []).filter(cb => _isCashbookOwnedByContract(cb, c.code))
+        : [];
+      const cashNote = linkedCash.length > 0 ? ` (kèm ${linkedCash.length} phiếu thu cọc trong Sổ quỹ)` : '';
+      askConfirmDelete(`Bạn có chắc chắn muốn xóa ${c.type==='contract'?'Hợp đồng':'Báo giá'} "${c.code}" (${c.customer})${cashNote}?`, () => {
+        const snapContract = JSON.parse(JSON.stringify(c));
+        const snapCash = JSON.parse(JSON.stringify(linkedCash));
         state.data.contracts.splice(idx, 1);
-        logAudit('Xóa chứng từ', `${c.code} - ${c.customer}`);
-        saveData(); renderMain(); showToast(`Đã xóa ${c.code}`);
+        if (linkedCash.length > 0) {
+          state.data.cashbook = (state.data.cashbook || []).filter(cb => !_isCashbookOwnedByContract(cb, c.code));
+        }
+        logAudit('Xóa chứng từ', `${c.code} - ${c.customer}${linkedCash.length > 0 ? ` (Đã xóa ${linkedCash.length} phiếu quỹ)` : ''}`);
+        saveData(); renderMain();
+        showToast(`Đã xóa ${c.code}${linkedCash.length > 0 ? ` & ${linkedCash.length} phiếu Sổ quỹ` : ''}!`, 'Hoàn tác', () => {
+          state.data.contracts.splice(Math.min(idx, state.data.contracts.length), 0, snapContract);
+          if (snapCash.length > 0) {
+            if (!state.data.cashbook) state.data.cashbook = [];
+            state.data.cashbook.unshift(...snapCash);
+          }
+          logAudit('Hoàn tác xóa chứng từ', `${snapContract.code} - ${snapContract.customer}`);
+          saveData(); renderMain(); showToast(`Đã khôi phục ${snapContract.code}!`);
+        });
       });
     }
     function createContract() {
@@ -7387,7 +7411,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                       <td class="text-right kh-num-cell">${k.ctDepTotal > 0 ? `<div style="font-weight:700;color:var(--blue);">${fmtVND(k.ctDepRem)}</div><div style="font-size:10px;color:var(--muted);">Tổng: ${fmtVND(k.ctDepTotal)}</div>` : '<span style="color:var(--muted);">—</span>'}</td>
                       ${cols.debt !== false ? `<td class="text-right kh-num-cell" style="font-weight:700;color:${k.currentDebt<0?'var(--emerald)':(k.currentDebt>0?'var(--rose)':'var(--muted)')}">${isDone ? '<span style="color:var(--muted);">0 ₫</span>' : ((k.currentDebt<0?'Dư: ':'') + fmtVND(Math.abs(k.currentDebt)))}</td>` : ''}
                       ${cols.oldDebt !== false ? `<td class="text-right kh-num-cell" style="font-weight:700;color:${k.oldDebt<0?'var(--emerald)':(k.oldDebt>0?'#7e22ce':'var(--muted)')}">${isDone ? ((k.oldDebt<0?'Dư: ':'') + fmtVND(Math.abs(k.oldDebt))) : '<span style="color:var(--muted);">0 ₫</span>'}</td>` : ''}
-                      <td class="text-right"><button class="btn btn-outline btn-sm" style="height:26px;padding:0 8px;font-size:11.5px;" onclick="openEditCustomerModal('${k.id}')">Sửa</button></td>
+                      <td class="text-right" style="white-space:nowrap;"><div style="display:inline-flex;gap:4px;"><button class="btn btn-outline btn-sm" style="height:26px;padding:0 8px;font-size:11.5px;" onclick="openEditCustomerModal('${k.id}')">Sửa</button><button class="btn btn-outline btn-sm" style="height:26px;padding:0 8px;font-size:11.5px;color:var(--rose);" onclick="deleteCustomerById('${k.id}')">Xóa</button></div></td>
                     </tr>
                   `; }).join('') + renderMoreRow('cust', slicedCust.length, filtered.length, 15);
                   })()}
@@ -7461,7 +7485,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
               <div><label class="form-label">Số điện thoại</label><input id="kh-phone" class="input" placeholder="VD: 0912 345 678" /></div>
               <div><label class="form-label">Căn cước công dân (CCCD)</label><input id="kh-cccd" class="input" placeholder="VD: 0220..." /></div>
               <div><label class="form-label">Địa chỉ</label><input id="kh-addr" class="input" oninput="if(!state.editingCustomerId)autoGenerateCustomerCode()" placeholder="VD: Khu 2, Hà An" /></div>
-              <div><label class="form-label">Mã KH (tự động cho công trình mới)</label><input id="kh-code" class="input" placeholder="CN-CHÚ NAM K2HA" style="font-weight:600;" /></div>
+              <div><label class="form-label">Mã KH (tự động cho công trình mới)</label><div style="display:flex;gap:6px;"><input id="kh-code" class="input" placeholder="CN-CHÚ NAM K2HA" style="font-weight:600;flex:1;" /><button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap;" onclick="autoGenerateCustomerCode()" title="Tạo lại mã theo cấu trúc NHÓM-TÊN ĐỊA_CHỈ">Tạo lại mã</button></div></div>
               <div><label class="form-label">Thông tin công trình</label><input id="kh-proj" class="input" placeholder="VD: Nhà ở 3 tầng..." /></div>
               <div><label class="form-label">Năm</label><input id="kh-year" class="input" value="2026" /></div>
             </div>
@@ -7501,6 +7525,32 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       saveData(); renderMain(); openGroupManagerModal(); showToast(`Đã xóa nhóm ${gName}`);
     }
 
+    function deleteCustomerById(id) {
+      const idx = (state.data.customers || []).findIndex(x => x.id === id);
+      if (idx === -1) return;
+      const k = state.data.customers[idx];
+      const nmLow = (k.name || '').trim().toLowerCase();
+      const relSales = (state.data.sales || []).filter(s => (s.customer || '').trim().toLowerCase() === nmLow).length;
+      const relCash = (state.data.cashbook || []).filter(c => (c.customer || '').trim().toLowerCase() === nmLow).length;
+      const relCt = (state.data.contracts || []).filter(c => (c.customer || '').trim().toLowerCase() === nmLow).length;
+      const warnParts = [];
+      if (relSales > 0) warnParts.push(`${relSales} đơn hàng`);
+      if (relCash > 0) warnParts.push(`${relCash} phiếu Sổ quỹ`);
+      if (relCt > 0) warnParts.push(`${relCt} hợp đồng/báo giá`);
+      const warnTxt = warnParts.length > 0 ? ` (Lưu ý: khách này đang có ${warnParts.join(', ')} liên quan)` : '';
+      askConfirmDelete(`Bạn có chắc chắn muốn xóa khách hàng "${k.name}"?${warnTxt}`, () => {
+        const snap = JSON.parse(JSON.stringify(k));
+        state.data.customers.splice(idx, 1);
+        logAudit('Xóa khách hàng', `${k.code || ''} - ${k.name}`);
+        saveData(); renderMain();
+        showToast(`Đã xóa khách hàng ${k.name}!`, 'Hoàn tác', () => {
+          state.data.customers.splice(Math.min(idx, state.data.customers.length), 0, snap);
+          logAudit('Hoàn tác xóa KH', `${snap.code || ''} - ${snap.name}`);
+          saveData(); renderMain(); showToast(`Đã khôi phục khách hàng ${snap.name}!`);
+        });
+      });
+    }
+
     function openEditCustomerModal(id) {
       const k = (state.data.customers || []).find(x => x.id === id);
       if (!k) return;
@@ -7537,7 +7587,18 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       }
       if (editId) {
         const k = state.data.customers.find(x => x.id === editId);
-        if (k) { k.code = code; k.name = name; k.subName = subName; k.group = group; k.phone = phone; k.cccd = cccd; k.address = address; k.project = project; k.year = year; }
+        if (k) {
+          const oldName = (k.name || '').trim();
+          k.code = code; k.name = name; k.subName = subName; k.group = group; k.phone = phone; k.cccd = cccd; k.address = address; k.project = project; k.year = year;
+          if (oldName && oldName !== name) {
+            (state.data.contracts || []).forEach(ct => {
+              if ((ct.customer || '').trim() === oldName) {
+                ct.customer = name;
+                if (address) ct.address = address;
+              }
+            });
+          }
+        }
         state.editingCustomerId = null;
         logAudit('Sửa khách hàng', `${code} - ${name}`);
         showToast(`Đã cập nhật khách hàng ${name}!`);
