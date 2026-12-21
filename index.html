@@ -653,7 +653,67 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
+    const APP_VERSION = '2026.12.21-1';
     const STORAGE_KEY = 'khoi_an_vlxd_rbac_v3';
+    let _updateBannerShown = false;
+    function applyAppUpdateNow(remoteVer) {
+      try { if (typeof _idbSaveState === 'function' && state && state.data) _idbSaveState(state.data); } catch (e) {}
+      const goReload = () => {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('v', remoteVer || String(Date.now()));
+          window.location.replace(url.toString());
+        } catch (e) {
+          window.location.reload();
+        }
+      };
+      if (window.caches && typeof caches.keys === 'function') {
+        caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k)))).finally(goReload);
+      } else {
+        goReload();
+      }
+    }
+    function showForceUpdateModal(remoteVer) {
+      if (_updateBannerShown) return;
+      _updateBannerShown = true;
+      const old = document.getElementById('ka-force-update-overlay');
+      if (old) old.remove();
+      const wrap = document.createElement('div');
+      wrap.id = 'ka-force-update-overlay';
+      wrap.setAttribute('role', 'dialog');
+      wrap.setAttribute('aria-modal', 'true');
+      wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+      wrap.innerHTML = `
+        <div style="background:#fff;border-radius:16px;max-width:420px;width:100%;padding:22px 20px;box-shadow:0 20px 50px rgba(0,0,0,0.25);text-align:center;border:1px solid #fecaca;">
+          <div style="font-size:34px;margin-bottom:8px;">🚀</div>
+          <h3 style="margin:0 0 6px;font-size:17px;color:#0f172a;">Đã có phiên bản mới (${remoteVer})</h3>
+          <p style="margin:0 0 16px;font-size:13px;color:#475569;line-height:1.5;">Hệ thống vừa được nâng cấp. Vui lòng bấm cập nhật để tải bản mới nhất (dữ liệu của bạn vẫn được giữ nguyên 100%, không cần bấm Ctrl+Shift+R).</p>
+          <button type="button" class="btn btn-primary" style="width:100%;height:42px;font-size:14px;font-weight:700;" onclick="applyAppUpdateNow('${String(remoteVer).replace(/'/g, '')}')">Cập nhật phiên bản mới ngay</button>
+        </div>
+      `;
+      document.body.appendChild(wrap);
+    }
+    async function checkAppVersionUpdate() {
+      try {
+        if (!/^https?:$/i.test(window.location.protocol || '')) return false;
+        const res = await fetch('./index.html?v=' + Date.now(), { cache: 'no-store' });
+        if (!res || !res.ok) return false;
+        const txt = await res.text();
+        const m = txt.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
+        if (m && m[1] && m[1] !== APP_VERSION) {
+          showForceUpdateModal(m[1]);
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      setTimeout(checkAppVersionUpdate, 3000);
+      setInterval(checkAppVersionUpdate, 240000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkAppVersionUpdate();
+      });
+    }
 
     const DEFAULT_USERS = [
       { id: 'u1', username: 'viet', passHash: '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', name: 'Anh Việt (Cổ đông 32%)', scope: 'all', perms: { overview: true, shareholders: true, customers: true, products: true, purchases: true, contracts: true, pos: true, stock: true, cashbook: true, admin: true } },
@@ -10101,8 +10161,14 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     }
 
     function openLoadingDriverModal(fromDate, toDate, searchQ) {
-      const fDate = fromDate || '';
-      const tDate = toDate || '';
+      const now = new Date();
+      const defFrom = state.cbFrom || (now.toISOString().slice(0, 7) + '-01');
+      const lastD = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const defTo = state.cbTo || (now.toISOString().slice(0, 7) + '-' + String(lastD).padStart(2, '0'));
+      const fDate = fromDate !== undefined ? fromDate : defFrom;
+      const tDate = toDate !== undefined ? toDate : defTo;
+      state.ldFrom = fDate;
+      state.ldTo = tDate;
       const q = (searchQ !== undefined ? searchQ : (state.ldSearch || '')).trim();
       state.ldSearch = q;
       const qNorm = removeAccents(q.toLowerCase());
@@ -10131,18 +10197,37 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         return removeAccents(`${r.name} ${r.role}`.toLowerCase()).includes(qNorm);
       }).map(r => {
         const isInternal = /^xe\s/i.test(r.name) || /nội bộ/i.test(r.name);
+        const rNameLow = (r.name || '').trim().toLowerCase();
+        const rRoleLow = (r.role || '').trim().toLowerCase();
         const paid = (state.data.cashbook || []).filter(c => {
           if (c.type !== 'out' || c.staff === 'Nội bộ') return false;
           if (fDate && (c.date || '') < fDate) return false;
           if (tDate && (c.date || '') > tDate) return false;
-          return (c.receiver || '') === r.name || (c.content || '').includes(`Chi ${r.role}: ${r.name}`);
-        }).reduce((s, c) => s + (c.amount || 0), 0);
+          const cntLow = (c.content || '').toLowerCase();
+          const catLow = (c.category || '').toLowerCase();
+          const recLow = (c.receiver || '').trim().toLowerCase();
+          if (cntLow.includes(`chi ${rRoleLow}: ${rNameLow}`)) return true;
+          const isLdCat = catLow.includes('bốc xếp') || catLow.includes('vận chuyển') || /bốc xếp|thuê lái|lái ngoài/.test(cntLow);
+          if (!isLdCat || recLow !== rNameLow) return false;
+          if (rRoleLow.includes('nhập hàng') && cntLow.includes('bán hàng')) return false;
+          if (rRoleLow.includes('bán hàng') && cntLow.includes('nhập hàng')) return false;
+          return true;
+        }).reduce((s, c) => s + (Number(c.amount) || 0), 0);
         const rem = isInternal ? 0 : Math.max(0, r.total - paid);
         return { ...r, isInternal, paid, rem };
       });
 
-      const modalCard = document.querySelector('#invoice-modal .modal');
-      if (modalCard) { modalCard.style.maxWidth = '1120px'; modalCard.style.width = '96vw'; }
+      const modalCard = document.querySelector('#invoice-modal .modal-box') || document.querySelector('#invoice-modal .modal');
+      if (modalCard) { modalCard.style.maxWidth = '1080px'; modalCard.style.width = '96vw'; }
+
+      const staffList = Array.from(new Set([
+        (state.currentUser && state.currentUser.name) || 'Tuấn KA',
+        'Tuấn KA',
+        'Thắng KA',
+        ...(state.data.users || []).filter(u => u.role !== 'customer').map(u => u.name).filter(Boolean)
+      ]));
+      const curPayer = state.ldPayer || (state.currentUser && state.currentUser.name) || 'Tuấn KA';
+      const periodTxt = (fDate || tDate) ? `${fDate ? fmtDateVN(fDate) : '...'} → ${tDate ? fmtDateVN(tDate) : '...'}` : 'Tất cả';
 
       const totalRem = rows.reduce((s, r) => s + r.rem, 0);
       window._ldFilteredRows = rows;
@@ -10151,31 +10236,35 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px; padding:0 68px 10px 0; border-bottom:1px solid var(--border);">
           <div>
             <div style="font-size:17px; font-weight:800; color:var(--red);">ĐỐI SOÁT BỐC XẾP & THUÊ LÁI NGOÀI</div>
-            <div style="font-size:12px; color:var(--muted);">Tổng hợp tự động từ cả tab Mua hàng và Bán hàng</div>
+            <div style="font-size:12px; color:var(--muted);">Tổng hợp tự động từ Mua hàng & Bán hàng • Kỳ đối soát: <strong>${periodTxt}</strong></div>
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <input id="ld-search-inp" type="text" class="input" style="width:180px; padding:4px 8px; font-size:12px;" placeholder="Tìm tên bên nhận, loại..." value="${q}" oninput="openLoadingDriverModal('${fDate}', '${tDate}', this.value); const el=document.getElementById('ld-search-inp'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" />
+            <input id="ld-search-inp" type="text" class="input" style="width:170px; padding:4px 8px; font-size:12px;" placeholder="Tìm tên bên nhận, loại..." value="${q}" oninput="openLoadingDriverModal('${fDate}', '${tDate}', this.value); const el=document.getElementById('ld-search-inp'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" />
             <span style="font-size:12px; color:var(--muted);">Từ:</span>
             <input type="date" class="input" style="width:auto; padding:4px 8px; font-size:12px;" value="${fDate}" onchange="openLoadingDriverModal(this.value, '${tDate}', '${q.replace(/'/g,"\\'")}')" />
             <span style="font-size:12px; color:var(--muted);">Đến:</span>
             <input type="date" class="input" style="width:auto; padding:4px 8px; font-size:12px;" value="${tDate}" onchange="openLoadingDriverModal('${fDate}', this.value, '${q.replace(/'/g,"\\'")}')" />
+            <span style="font-size:12px; color:var(--muted);">Người chi:</span>
+            <select id="ld-payer-sel" class="select" style="width:auto; padding:4px 8px; font-size:12px; font-weight:600;" onchange="state.ldPayer=this.value">
+              ${staffList.map(s => `<option value="${s}" ${curPayer===s?'selected':''}>${s}</option>`).join('')}
+            </select>
           </div>
         </div>
         ${totalRem > 0 ? `
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:8px 12px; margin-bottom:10px;">
-            <div style="font-size:13px;">Tổng còn phải trả (theo lọc): <strong style="color:var(--rose); font-size:15px;">${fmtVND(totalRem)}</strong></div>
-            <button class="btn btn-primary btn-sm" onclick="payAllFilteredLoadingDriver()">Chi tất cả từ quỹ Tuấn KA (${fmtVND(totalRem)})</button>
+            <div style="font-size:13px;">Tổng còn phải trả kỳ <b>${periodTxt}</b>: <strong style="color:var(--rose); font-size:15px;">${fmtVND(totalRem)}</strong></div>
+            <button class="btn btn-primary btn-sm" onclick="payAllFilteredLoadingDriver()">Chi đợt chốt (${fmtVND(totalRem)})</button>
           </div>
         ` : ''}
         <div style="overflow-x:auto;">
           <table style="width:100%; border-collapse:collapse; font-size:12px;" border="1">
             <thead>
               <tr>
-                <th style="padding:6px;">Ngày</th><th style="padding:6px;">Bên nhận / Đội</th><th style="padding:6px;">Loại chi phí</th><th class="text-right" style="padding:6px;">Phát sinh</th><th class="text-right" style="padding:6px;">Đã chi</th><th class="text-right" style="padding:6px;">Còn trả</th><th class="text-center" style="padding:6px;">Thao tác</th>
+                <th style="padding:6px;">Ngày gần nhất</th><th style="padding:6px;">Bên nhận / Đội</th><th style="padding:6px;">Loại chi phí</th><th class="text-right" style="padding:6px;">Phát sinh</th><th class="text-right" style="padding:6px;">Đã chi</th><th class="text-right" style="padding:6px;">Còn trả</th><th class="text-center" style="padding:6px;">Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              ${rows.length === 0 ? `<tr><td colspan="7" class="text-center" style="padding:24px;color:var(--muted);">Chưa có phát sinh Bốc xếp hoặc Thuê lái ngoài nào phù hợp.</td></tr>` : rows.map(r => `
+              ${rows.length === 0 ? `<tr><td colspan="7" class="text-center" style="padding:24px;color:var(--muted);">Chưa có phát sinh Bốc xếp hoặc Thuê lái ngoài nào trong kỳ.</td></tr>` : rows.map(r => `
                 <tr>
                   <td style="padding:6px; white-space:nowrap;">${r.date ? fmtDateVN(r.date) : '—'}</td>
                   <td style="padding:6px;"><strong>${r.name}</strong></td>
@@ -10187,7 +10276,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                     ${r.isInternal
                       ? `<span class="badge" style="background:#f1f5f9;color:#475569;">Nội bộ (Không chi quỹ)</span>`
                       : (r.rem > 0
-                        ? `<button class="btn btn-primary btn-sm" onclick="payLoadingDriver('${r.name.replace(/'/g,"\\'")}', '${r.role.replace(/'/g,"\\'")}', ${r.rem})">Chi Tuấn KA</button>`
+                        ? `<button class="btn btn-primary btn-sm" onclick="payLoadingDriver('${r.name.replace(/'/g,"\\'")}', '${r.role.replace(/'/g,"\\'")}', ${r.rem})">Chi đợt</button>`
                         : `<span style="color:var(--emerald);font-weight:700;">✓ Đã chi</span>`)}
                   </td>
                 </tr>
@@ -10202,54 +10291,60 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     function payAllFilteredLoadingDriver() {
       const rows = (window._ldFilteredRows || []).filter(r => r.rem > 0);
       if (rows.length === 0) return showToast('Không có khoản nào cần chi!');
+      const payerEl = document.getElementById('ld-payer-sel');
+      const staff = (payerEl && payerEl.value) || state.ldPayer || (state.currentUser && state.currentUser.name) || 'Tuấn KA';
+      const fDate = state.ldFrom || '', tDate = state.ldTo || '';
+      const periodTxt = (fDate || tDate) ? ` (${fDate ? fmtDateVN(fDate) : '...'} - ${tDate ? fmtDateVN(tDate) : '...'})` : '';
       const totalRem = rows.reduce((s, r) => s + r.rem, 0);
-      askConfirmDelete(`Xác nhận chi gộp ${rows.length} khoản (Tổng: ${fmtVND(totalRem)}) từ quỹ "Tuấn KA"?`, () => {
+      askConfirmDelete(`Xác nhận chi gộp ${rows.length} khoản (Tổng: ${fmtVND(totalRem)}) từ quỹ "${staff}"${periodTxt}?`, () => {
         if (!state.data.cashbook) state.data.cashbook = [];
         rows.forEach(r => {
-          state.data.cashbook = state.data.cashbook.filter(c => !(c.staff === 'Nội bộ' && c.type === 'out' && ((c.receiver || '') === r.name || (c.content || '').includes(r.name))));
+          state.data.cashbook = state.data.cashbook.filter(c => !(c.staff === 'Nội bộ' && c.type === 'out' && (!fDate || (c.date||'') >= fDate) && (!tDate || (c.date||'') <= tDate) && ((c.receiver || '') === r.name || (c.content || '').includes(r.name))));
           state.data.cashbook.unshift({
             id: 'cb_ld_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
             type: 'out',
             category: 'Vận chuyển & Bốc xếp',
             branch: state.branch === 'cn' ? 'cn' : 'hq',
-            date: new Date().toISOString().slice(0, 10),
-            staff: 'Tuấn KA',
+            date: tDate || new Date().toISOString().slice(0, 10),
+            staff,
             receiver: r.name,
             amount: r.rem,
-            content: `Chi ${r.role}: ${r.name}`,
-            note: 'Tuấn KA chốt chi từ Đối soát Bốc xếp & Thuê lái'
+            content: `Chi ${r.role}: ${r.name}${periodTxt}`,
+            note: `${staff} chốt chi đợt đối soát${periodTxt}`
           });
         });
         saveData();
-        showToast(`Đã chi ${fmtVND(totalRem)} từ quỹ Tuấn KA!`);
-        openLoadingDriverModal();
+        showToast(`Đã chi ${fmtVND(totalRem)} từ quỹ ${staff}!`);
+        openLoadingDriverModal(fDate, tDate, state.ldSearch || '');
         renderMain();
-      }, 'Xác nhận chi tất cả từ quỹ Tuấn KA', 'Chi ngay');
+      }, `Xác nhận chi đợt từ quỹ ${staff}`, 'Chi ngay');
     }
 
     function payLoadingDriver(name, role, amount) {
-      const staff = 'Tuấn KA';
-      askConfirmDelete(`Xác nhận chi ${fmtVND(amount)} cho "${name}" (${role}) từ quỹ "${staff}"? (Hệ thống sẽ tự động khấu trừ phần Nội bộ để không tính trùng chi phí)`, () => {
+      const payerEl = document.getElementById('ld-payer-sel');
+      const staff = (payerEl && payerEl.value) || state.ldPayer || (state.currentUser && state.currentUser.name) || 'Tuấn KA';
+      const fDate = state.ldFrom || '', tDate = state.ldTo || '';
+      const periodTxt = (fDate || tDate) ? ` (${fDate ? fmtDateVN(fDate) : '...'} - ${tDate ? fmtDateVN(tDate) : '...'})` : '';
+      askConfirmDelete(`Xác nhận chi ${fmtVND(amount)} cho "${name}" (${role}) từ quỹ "${staff}"${periodTxt}?`, () => {
         if (!state.data.cashbook) state.data.cashbook = [];
-        // Loại bỏ/khấu trừ phần Nội bộ tương ứng để không bị tính trùng chi phí
-        state.data.cashbook = state.data.cashbook.filter(c => !(c.staff === 'Nội bộ' && c.type === 'out' && ((c.receiver || '') === name || (c.content || '').includes(name))));
+        state.data.cashbook = state.data.cashbook.filter(c => !(c.staff === 'Nội bộ' && c.type === 'out' && (!fDate || (c.date||'') >= fDate) && (!tDate || (c.date||'') <= tDate) && ((c.receiver || '') === name || (c.content || '').includes(name))));
         state.data.cashbook.unshift({
           id: 'cb_ld_' + Date.now(),
           type: 'out',
           category: 'Vận chuyển & Bốc xếp',
           branch: state.branch === 'cn' ? 'cn' : 'hq',
-          date: new Date().toISOString().slice(0, 10),
+          date: tDate || new Date().toISOString().slice(0, 10),
           staff,
           receiver: name,
           amount,
-          content: `Chi ${role}: ${name}`,
-          note: 'Tuấn KA chốt chi từ Đối soát Bốc xếp & Thuê lái'
+          content: `Chi ${role}: ${name}${periodTxt}`,
+          note: `${staff} chốt chi đợt đối soát${periodTxt}`
         });
         saveData();
-        showToast(`Đã chi ${fmtVND(amount)} cho ${name} từ quỹ Tuấn KA!`);
-        openLoadingDriverModal();
+        showToast(`Đã chi ${fmtVND(amount)} cho ${name} từ quỹ ${staff}!`);
+        openLoadingDriverModal(fDate, tDate, state.ldSearch || '');
         renderMain();
-      }, 'Xác nhận chi từ quỹ Tuấn KA', 'Chi ngay');
+      }, `Xác nhận chi từ quỹ ${staff}`, 'Chi ngay');
     }
   
     (function setupMobileCards() {
