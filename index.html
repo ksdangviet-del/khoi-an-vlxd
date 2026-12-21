@@ -3356,24 +3356,59 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     function exportConsolidatedExcel() {
       const d = window._csData;
       if (!d) return;
+      const mode = d.csMode || 'detail';
+      const sum = d.csSummary || { rows: [], batchList: [] };
+      let headColsHtml = '<tr><th>Ngày</th><th>Mã đơn</th><th>Đợt</th><th>Hàng hoá</th><th>SL</th><th>ĐVT</th><th>Đơn giá (₫)</th><th>Thành tiền (₫)</th><th>Ghi chú</th></tr>';
+      let colCount = 9;
       let rowsHtml = '';
-      d.filteredSales.forEach(s => {
-        (s.items || []).forEach(i => {
-          const isNeg = !!(s.isReturn || s.isDiscount);
-          const lineTotal = (isNeg ? -1 : 1) * (i.qty || 0) * (i.price || 0);
+      if (mode === 'summary') {
+        colCount = 8;
+        headColsHtml = '<tr><th>STT</th><th>Hàng hoá</th><th>ĐVT</th><th>SL xuất</th><th>Trả về</th><th>Thực nhận</th><th>Đơn giá (₫)</th><th>Thành tiền (₫)</th></tr>';
+        sum.rows.forEach((r, idx) => {
           rowsHtml += `<tr>
-            <td style="text-align:center;">${fmtDateVN(s.date)}</td>
-            <td style="text-align:center;font-weight:bold;">${s.code || s.id}</td>
-            <td style="text-align:center;">${s.batch || 'Đợt 1'}</td>
-            <td>${i.name || ''}${s.isReturn ? ' (Trả về)' : (s.isDiscount ? ' (Chiết khấu)' : '')}</td>
-            <td style="text-align:right;">${i.qty || 0}</td>
-            <td style="text-align:center;">${i.unit || ''}</td>
-            <td style="text-align:right;">${(i.price || 0).toLocaleString('vi-VN')}</td>
-            <td style="text-align:right;font-weight:bold;">${lineTotal.toLocaleString('vi-VN')}</td>
-            <td>${s.note || ''}</td>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td>${r.name}</td>
+            <td style="text-align:center;">${r.unit || ''}</td>
+            <td style="text-align:right;">${r.outQty}</td>
+            <td style="text-align:right;">${r.retQty > 0 ? '-' + r.retQty : 0}</td>
+            <td style="text-align:right;font-weight:bold;">${r.netQty}</td>
+            <td style="text-align:right;">${r.price.toLocaleString('vi-VN')}</td>
+            <td style="text-align:right;font-weight:bold;">${r.netTotal.toLocaleString('vi-VN')}</td>
           </tr>`;
         });
-      });
+      } else if (mode === 'by_batch') {
+        colCount = 6 + sum.batchList.length;
+        headColsHtml = `<tr><th>STT</th><th>Hàng hoá</th><th>ĐVT</th><th>Đơn giá (₫)</th>${sum.batchList.map(b => `<th>${b}</th>`).join('')}<th>Tổng SL</th><th>Tổng tiền (₫)</th></tr>`;
+        sum.rows.forEach((r, idx) => {
+          rowsHtml += `<tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td>${r.name}</td>
+            <td style="text-align:center;">${r.unit || ''}</td>
+            <td style="text-align:right;">${r.price.toLocaleString('vi-VN')}</td>
+            ${sum.batchList.map(b => { const c = r.byBatch[b]; const q = c ? Math.round(c.netQty * 1000) / 1000 : 0; return `<td style="text-align:right;">${q || 0}</td>`; }).join('')}
+            <td style="text-align:right;font-weight:bold;">${r.netQty}</td>
+            <td style="text-align:right;font-weight:bold;">${r.netTotal.toLocaleString('vi-VN')}</td>
+          </tr>`;
+        });
+      } else {
+        d.filteredSales.forEach(s => {
+          (s.items || []).forEach(i => {
+            const isNeg = !!(s.isReturn || s.isDiscount);
+            const lineTotal = (isNeg ? -1 : 1) * (i.qty || 0) * (i.price || 0);
+            rowsHtml += `<tr>
+              <td style="text-align:center;">${fmtDateVN(s.date)}</td>
+              <td style="text-align:center;font-weight:bold;">${s.code || s.id}</td>
+              <td style="text-align:center;">${s.batch || 'Đợt 1'}</td>
+              <td>${i.name || ''}${s.isReturn ? ' (Trả về)' : (s.isDiscount ? ' (Chiết khấu)' : '')}</td>
+              <td style="text-align:right;">${i.qty || 0}</td>
+              <td style="text-align:center;">${i.unit || ''}</td>
+              <td style="text-align:right;">${(i.price || 0).toLocaleString('vi-VN')}</td>
+              <td style="text-align:right;font-weight:bold;">${lineTotal.toLocaleString('vi-VN')}</td>
+              <td>${s.note || ''}</td>
+            </tr>`;
+          });
+        });
+      }
       const html = `
         <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
         <head><meta charset="utf-8" />
@@ -3384,11 +3419,11 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         </style></head>
         <body>
           <table>
-            <tr><td colspan="9" style="border:none;font-size:15px;font-weight:bold;">CÔNG TY CỔ PHẦN XÂY DỰNG KHỞI AN</td></tr>
-            <tr><td colspan="9" style="border:none;font-size:11px;color:#475569;">Số 15 đường Phong Hải, P. Hà An, Tx. Quảng Yên, Quảng Ninh • ĐT: 034.464.0989</td></tr>
-            <tr><td colspan="9" style="border:none;font-size:14px;font-weight:bold;text-align:center;color:#dc2626;">BẢNG TỔNG HỢP HOÁ ĐƠN & ĐỐI SOÁT (${d.cust})</td></tr>
-            <tr><td colspan="9" style="border:none;font-size:11px;text-align:center;">Ngày xuất: ${fmtDateVN(new Date().toISOString().slice(0,10))}</td></tr>
-            <tr><th>Ngày</th><th>Mã đơn</th><th>Đợt</th><th>Hàng hoá</th><th>SL</th><th>ĐVT</th><th>Đơn giá (₫)</th><th>Thành tiền (₫)</th><th>Ghi chú</th></tr>
+            <tr><td colspan="${colCount}" style="border:none;font-size:15px;font-weight:bold;">CÔNG TY CỔ PHẦN XÂY DỰNG KHỞI AN</td></tr>
+            <tr><td colspan="${colCount}" style="border:none;font-size:11px;color:#475569;">Số 15 đường Phong Hải, P. Hà An, Tx. Quảng Yên, Quảng Ninh • ĐT: 034.464.0989</td></tr>
+            <tr><td colspan="${colCount}" style="border:none;font-size:14px;font-weight:bold;text-align:center;color:#dc2626;">BẢNG TỔNG HỢP HOÁ ĐƠN & ĐỐI SOÁT (${d.cust})</td></tr>
+            <tr><td colspan="${colCount}" style="border:none;font-size:11px;text-align:center;">Ngày xuất: ${fmtDateVN(new Date().toISOString().slice(0,10))}</td></tr>
+            ${headColsHtml}
             ${rowsHtml}
             <tr style="background:#f1f5f9;font-weight:bold;">
               <td colspan="2">Tổng tiền hàng: ${d.totalGoods.toLocaleString('vi-VN')} ₫</td>
@@ -3503,19 +3538,69 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           <div><strong>Địa chỉ:</strong> ${custObj.address || '—'} ${custObj.project ? ' | <strong>Công trình:</strong> ' + custObj.project : ''}</div>
           <div><strong>Phạm vi đợt:</strong> ${d.activeBatches.join(', ')} ${d.contract ? ' | <strong>Hợp đồng:</strong> ' + (d.contract.code || d.contract.name) + ' | <strong>Cọc HĐ:</strong> ' + fmtVND((d.contract.items||[]).reduce((s,it)=>s+(it.deposit||0),0) + (d.contract.commonDeposit||0)) + ' | <strong>Cọc còn lại:</strong> ' + fmtVND(Math.max(0, ((d.contract.items||[]).reduce((s,it)=>s+(it.deposit||0),0) + (d.contract.commonDeposit||0)) - ((d.contract.items||[]).reduce((s,it)=>s+(it.depositUsed||0),0) + (d.contract.commonDepositUsed||0)))) : ''}</div>
         </div>
-        <table style="width:100%;border-collapse:collapse;margin-bottom:10px;font-size:11.5px;">
-          <thead><tr>
-            <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:center;white-space:nowrap;">Ngày</th>
-            <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:center;white-space:nowrap;">Mã đơn</th>
-            <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:center;white-space:nowrap;">Đợt</th>
-            <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:left;">Hàng hoá</th>
-            <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;white-space:nowrap;">SL</th>
-            <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;white-space:nowrap;">Đơn giá</th>
-            <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;white-space:nowrap;">Thành tiền</th>
-            <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:left;">Ghi chú</th>
-          </tr></thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
+        ${(() => {
+          const mode = d.csMode || 'detail';
+          const sum = d.csSummary || { rows: [], batchList: [] };
+          if (mode === 'summary') {
+            return `<table style="width:100%;border-collapse:collapse;margin-bottom:10px;font-size:11.5px;">
+              <thead><tr>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:center;">STT</th>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:left;">Hàng hoá</th>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:center;">ĐVT</th>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;">SL xuất</th>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;">Trả về</th>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;">Thực nhận</th>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;">Đơn giá</th>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;">Thành tiền</th>
+              </tr></thead>
+              <tbody>${sum.rows.map((r, idx) => `<tr>
+                <td style="border:1px solid #000;padding:3px 5px;text-align:center;">${idx+1}</td>
+                <td style="border:1px solid #000;padding:3px 5px;"><strong>${r.name}</strong></td>
+                <td style="border:1px solid #000;padding:3px 5px;text-align:center;">${r.unit||''}</td>
+                <td style="border:1px solid #000;padding:3px 5px;text-align:right;">${r.outQty}</td>
+                <td style="border:1px solid #000;padding:3px 5px;text-align:right;color:#dc2626;">${r.retQty>0?'-'+r.retQty:'0'}</td>
+                <td style="border:1px solid #000;padding:3px 5px;text-align:right;font-weight:700;">${r.netQty}</td>
+                <td style="border:1px solid #000;padding:3px 5px;text-align:right;">${fmtVND(r.price)}</td>
+                <td style="border:1px solid #000;padding:3px 5px;text-align:right;font-weight:700;">${fmtVND(r.netTotal)}</td>
+              </tr>`).join('')}</tbody>
+            </table>`;
+          }
+          if (mode === 'by_batch') {
+            return `<table style="width:100%;border-collapse:collapse;margin-bottom:10px;font-size:11.5px;">
+              <thead><tr>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:center;">STT</th>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:left;">Hàng hoá</th>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:center;">ĐVT</th>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;">Đơn giá</th>
+                ${sum.batchList.map(b => `<th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;">${b}</th>`).join('')}
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;">Tổng SL</th>
+                <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;">Tổng tiền</th>
+              </tr></thead>
+              <tbody>${sum.rows.map((r, idx) => `<tr>
+                <td style="border:1px solid #000;padding:3px 5px;text-align:center;">${idx+1}</td>
+                <td style="border:1px solid #000;padding:3px 5px;"><strong>${r.name}</strong></td>
+                <td style="border:1px solid #000;padding:3px 5px;text-align:center;">${r.unit||''}</td>
+                <td style="border:1px solid #000;padding:3px 5px;text-align:right;">${fmtVND(r.price)}</td>
+                ${sum.batchList.map(b => { const c = r.byBatch[b]; const q = c ? Math.round(c.netQty * 1000) / 1000 : 0; return `<td style="border:1px solid #000;padding:3px 5px;text-align:right;">${q || '—'}</td>`; }).join('')}
+                <td style="border:1px solid #000;padding:3px 5px;text-align:right;font-weight:700;">${r.netQty}</td>
+                <td style="border:1px solid #000;padding:3px 5px;text-align:right;font-weight:700;">${fmtVND(r.netTotal)}</td>
+              </tr>`).join('')}</tbody>
+            </table>`;
+          }
+          return `<table style="width:100%;border-collapse:collapse;margin-bottom:10px;font-size:11.5px;">
+            <thead><tr>
+              <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:center;white-space:nowrap;">Ngày</th>
+              <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:center;white-space:nowrap;">Mã đơn</th>
+              <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:center;white-space:nowrap;">Đợt</th>
+              <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:left;">Hàng hoá</th>
+              <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;white-space:nowrap;">SL</th>
+              <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;white-space:nowrap;">Đơn giá</th>
+              <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:right;white-space:nowrap;">Thành tiền</th>
+              <th style="border:1px solid #000;padding:4px 5px;background:#f3f4f6;text-align:left;">Ghi chú</th>
+            </tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>`;
+        })()}
         <table style="width:100%;border-collapse:collapse;margin-bottom:14px;font-size:12px;">
           <thead><tr>
             <th style="border:1px solid #000;padding:4px 6px;background:#f3f4f6;text-align:left;white-space:nowrap;">Chi tiết theo Đợt</th>
@@ -3573,8 +3658,31 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (!d) return;
       const custObj = getCustInfoForStatement(d.cust, d.filteredSales);
       const batchRows = getBatchBreakdown(d);
+      const mode = d.csMode || 'detail';
+      const sum = d.csSummary || { rows: [], batchList: [] };
       const flatItems = [];
-      d.filteredSales.forEach(s => (s.items || []).forEach((i, idx) => flatItems.push({ s, i, isFirst: idx === 0 })));
+      if (mode === 'summary') {
+        sum.rows.forEach((r, idx) => flatItems.push({
+          s: { date: '', code: String(idx + 1), batch: r.retQty > 0 ? `Xuất ${r.outQty} / Trả ${r.retQty}` : 'Tổng hợp', isReturn: r.netTotal < 0, isDiscount: false },
+          i: { name: r.name, qty: r.netQty, unit: r.unit, price: r.price },
+          isFirst: true
+        }));
+      } else if (mode === 'by_batch') {
+        sum.rows.forEach((r, idx) => {
+          const bStr = sum.batchList.map(b => {
+            const c = r.byBatch[b];
+            const q = c ? Math.round(c.netQty * 1000) / 1000 : 0;
+            return q ? `${b}: ${q}` : '';
+          }).filter(Boolean).join(', ');
+          flatItems.push({
+            s: { date: '', code: String(idx + 1), batch: bStr || '—', isReturn: r.netTotal < 0, isDiscount: false },
+            i: { name: r.name, qty: r.netQty, unit: r.unit, price: r.price },
+            isFirst: true
+          });
+        });
+      } else {
+        d.filteredSales.forEach(s => (s.items || []).forEach((i, idx) => flatItems.push({ s, i, isFirst: idx === 0 })));
+      }
       const W = 960, H = 490 + flatItems.length * 32 + (batchRows.length + 2) * 28;
       const cv = document.createElement('canvas');
       cv.width = W; cv.height = H;
@@ -9742,11 +9850,22 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (!el) return;
       const sName = (supName || '').trim();
       if (!sName) { el.innerHTML = ''; return; }
-      const purs = (state.data.purchases || []).filter(p => (p.supplier || '').toLowerCase() === sName.toLowerCase());
-      const purOwe = purs.reduce((s, p) => s + Math.max(0, (p.total || 0) - (p.paid || 0)), 0);
-      const fuelOwe = (state.data.cashbook || []).filter(t => t.type === 'out' && t.staff === 'Nội bộ' && /đổ dầu/i.test(t.content || '') && (t.receiver || '').toLowerCase() === sName.toLowerCase()).reduce((s, t) => s + (t.amount || 0), 0);
-      const fuelPaid = (state.data.cashbook || []).filter(t => t.type === 'out' && t.staff !== 'Nội bộ' && /xăng dầu|tiền dầu/i.test(`${t.content || ''} ${t.note || ''}`) && ((t.receiver || '').toLowerCase() === sName.toLowerCase() || (t.supplier || '').toLowerCase() === sName.toLowerCase())).reduce((s, t) => s + (t.amount || 0), 0);
-      const owe = purOwe + fuelOwe - fuelPaid;
+      const sLow = sName.toLowerCase();
+      const purs = (state.data.purchases || []).filter(p => (p.supplier || '').trim().toLowerCase() === sLow);
+      const purTotal = purs.reduce((s, p) => s + (Number(p.total) || 0), 0);
+      const purPaidDirect = purs.reduce((s, p) => s + (Number(p.paid) || 0), 0);
+      const retTotal = (state.data.purchaseReturns || []).filter(r => (r.supplier || '').trim().toLowerCase() === sLow).reduce((s, r) => s + (Number(r.total) || 0), 0);
+      const fuelOwe = (state.data.cashbook || []).filter(t => t.type === 'out' && t.staff === 'Nội bộ' && /đổ dầu/i.test(t.content || '') && (t.receiver || '').trim().toLowerCase() === sLow).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+      const cbPaidSup = (state.data.cashbook || []).filter(t => {
+        if (t.type !== 'out' || t.staff === 'Nội bộ') return false;
+        const supMatch = (t.supplier || '').trim().toLowerCase() === sLow || (t.receiver || '').trim().toLowerCase() === sLow;
+        if (!supMatch) return false;
+        const nt = (t.note || '').trim();
+        const cnt = (t.content || '').trim();
+        if (nt.startsWith('Phiếu nhập ') || cnt.includes('Trả tiền phiếu nhập ')) return false;
+        return true;
+      }).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+      const owe = purTotal - retTotal + fuelOwe - purPaidDirect - cbPaidSup;
       const fmtOwe = new Intl.NumberFormat('vi-VN').format(Math.round(Math.abs(owe)));
       if (owe > 0) {
         el.innerHTML = `<span style="color:#dc2626;font-weight:600;">Nợ NCC: ${fmtVND(owe)}</span> <button type="button" class="btn btn-outline btn-sm" style="height:20px;padding:0 6px;font-size:10px;margin-left:4px;" onclick="document.getElementById('cb-amount').value='${fmtOwe}';document.getElementById('cb-type').value='out';">Điền nhanh</button>`;
