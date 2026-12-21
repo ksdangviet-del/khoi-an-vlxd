@@ -653,7 +653,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
-    const APP_VERSION = '2026.12.21-1';
+    const APP_VERSION = '2026.12.21-2';
     const STORAGE_KEY = 'khoi_an_vlxd_rbac_v3';
     let _updateBannerShown = false;
     function applyAppUpdateNow(remoteVer) {
@@ -673,6 +673,33 @@
         goReload();
       }
     }
+    function _compareVersions(a, b) {
+      const pa = String(a || '').split(/[.-]/).map(x => parseInt(x, 10) || 0);
+      const pb = String(b || '').split(/[.-]/).map(x => parseInt(x, 10) || 0);
+      const len = Math.max(pa.length, pb.length);
+      for (let i = 0; i < len; i++) {
+        if ((pa[i] || 0) > (pb[i] || 0)) return 1;
+        if ((pa[i] || 0) < (pb[i] || 0)) return -1;
+      }
+      return 0;
+    }
+    function _checkRemoteAppVersion(remoteVer) {
+      if (!remoteVer || typeof remoteVer !== 'string') return false;
+      if (_compareVersions(remoteVer, APP_VERSION) > 0) {
+        showForceUpdateModal(remoteVer);
+        return true;
+      }
+      return false;
+    }
+    async function publishAppVersionSignal(silent = false) {
+      if (!_sb || !state.currentUser || !hasPerm(state.currentUser, 'admin')) return false;
+      try {
+        const now = new Date().toISOString();
+        const { error } = await _sb.from('app_store').upsert({ key: 'appVersion', data: APP_VERSION, updated_at: now }, { onConflict: 'key' });
+        if (!error && !silent) showToast('Đã phát tín hiệu cập nhật bản ' + APP_VERSION + ' tới tất cả máy!');
+        return !error;
+      } catch (e) { return false; }
+    }
     function showForceUpdateModal(remoteVer) {
       if (_updateBannerShown) return;
       _updateBannerShown = true;
@@ -685,7 +712,7 @@
       wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
       wrap.innerHTML = `
         <div style="background:#fff;border-radius:16px;max-width:420px;width:100%;padding:22px 20px;box-shadow:0 20px 50px rgba(0,0,0,0.25);text-align:center;border:1px solid #fecaca;">
-          <div style="font-size:34px;margin-bottom:8px;">🚀</div>
+          <div style="width:48px;height:48px;border-radius:12px;background:#fef2f2;color:#dc2626;display:inline-flex;align-items:center;justify-content:center;margin-bottom:10px;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></div>
           <h3 style="margin:0 0 6px;font-size:17px;color:#0f172a;">Đã có phiên bản mới (${remoteVer})</h3>
           <p style="margin:0 0 16px;font-size:13px;color:#475569;line-height:1.5;">Hệ thống vừa được nâng cấp. Vui lòng bấm cập nhật để tải bản mới nhất (dữ liệu của bạn vẫn được giữ nguyên 100%, không cần bấm Ctrl+Shift+R).</p>
           <button type="button" class="btn btn-primary" style="width:100%;height:42px;font-size:14px;font-weight:700;" onclick="applyAppUpdateNow('${String(remoteVer).replace(/'/g, '')}')">Cập nhật phiên bản mới ngay</button>
@@ -700,7 +727,7 @@
         if (!res || !res.ok) return false;
         const txt = await res.text();
         const m = txt.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
-        if (m && m[1] && m[1] !== APP_VERSION) {
+        if (m && m[1] && _compareVersions(m[1], APP_VERSION) > 0) {
           showForceUpdateModal(m[1]);
           return true;
         }
@@ -708,8 +735,8 @@
       return false;
     }
     if (typeof window !== 'undefined' && window.addEventListener) {
-      setTimeout(checkAppVersionUpdate, 3000);
-      setInterval(checkAppVersionUpdate, 240000);
+      setTimeout(checkAppVersionUpdate, 2500);
+      setInterval(checkAppVersionUpdate, 45000);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') checkAppVersionUpdate();
       });
@@ -2461,14 +2488,14 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             </div>
 
             <div class="mob-quick-grid">
-              ${hpOv('pos') ? `<button type="button" class="mob-quick-btn" onclick="state.posSubTab='pos';switchTab('pos')"><span class="mob-quick-dot" style="background:#fef2f2;color:#dc2626;">+</span><span>Tạo đơn</span></button>` : ''}
-              ${hpOv('cashbook') ? `<button type="button" class="mob-quick-btn" onclick="mobGoCashQuick('in')"><span class="mob-quick-dot" style="background:#ecfdf5;color:#047857;">+</span><span>Thu tiền</span></button>` : ''}
-              ${hpOv('cashbook') ? `<button type="button" class="mob-quick-btn" onclick="mobGoCashQuick('out')"><span class="mob-quick-dot" style="background:#fff1f2;color:#dc2626;">−</span><span>Chi tiền</span></button>` : ''}
-              ${hpOv('purchases') ? `<button type="button" class="mob-quick-btn" onclick="switchTab('purchases')"><span class="mob-quick-dot" style="background:#eff6ff;color:#2563eb;">↓</span><span>Nhập hàng</span></button>` : ''}
-              ${hpOv('invoices') ? `<button type="button" class="mob-quick-btn" onclick="switchTab('invoices')"><span class="mob-quick-dot" style="background:#f8fafc;color:#334155;">≡</span><span>Hóa đơn</span></button>` : ''}
-              ${hpOv('cashbook') ? `<button type="button" class="mob-quick-btn" onclick="openFuelAllocModal()"><span class="mob-quick-dot" style="background:#fffbeb;color:#d97706;">⛽</span><span>Phân bố dầu cuối tháng</span></button>` : ''}
-              ${hpOv('cashbook') ? `<button type="button" class="mob-quick-btn" onclick="openLoadingDriverModal()"><span class="mob-quick-dot" style="background:#f0fdf4;color:#047857;">⇄</span><span>Đối soát bốc xếp</span></button>` : ''}
-              ${hpOv('employees') ? `<button type="button" class="mob-quick-btn" onclick="switchTab('employees')"><span class="mob-quick-dot" style="background:#f5f3ff;color:#6d28d9;">☺</span><span>Nhân viên</span></button>` : ''}
+              ${hpOv('pos') ? `<button type="button" class="mob-quick-btn" onclick="state.posSubTab='pos';switchTab('pos')"><span class="mob-quick-dot" style="background:#fef2f2;color:#dc2626;">${svgIco('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>')}</span><span>Tạo đơn</span></button>` : ''}
+              ${hpOv('cashbook') ? `<button type="button" class="mob-quick-btn" onclick="mobGoCashQuick('in')"><span class="mob-quick-dot" style="background:#ecfdf5;color:#047857;">${svgIco('<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>')}</span><span>Thu tiền</span></button>` : ''}
+              ${hpOv('cashbook') ? `<button type="button" class="mob-quick-btn" onclick="mobGoCashQuick('out')"><span class="mob-quick-dot" style="background:#fff1f2;color:#dc2626;">${svgIco('<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>')}</span><span>Chi tiền</span></button>` : ''}
+              ${hpOv('purchases') ? `<button type="button" class="mob-quick-btn" onclick="switchTab('purchases')"><span class="mob-quick-dot" style="background:#eff6ff;color:#2563eb;">${svgIco('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>')}</span><span>Nhập hàng</span></button>` : ''}
+              ${hpOv('invoices') ? `<button type="button" class="mob-quick-btn" onclick="switchTab('invoices')"><span class="mob-quick-dot" style="background:#f8fafc;color:#334155;">${svgIco('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>')}</span><span>Hóa đơn</span></button>` : ''}
+              ${hpOv('cashbook') ? `<button type="button" class="mob-quick-btn" onclick="openFuelAllocModal()"><span class="mob-quick-dot" style="background:#fffbeb;color:#d97706;">${svgIco('<path d="M3 22V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v18"/><path d="M13 10h2a2 2 0 0 1 2 2v4a2 2 0 0 0 4 0V8l-3-3"/><line x1="6" y1="7" x2="10" y2="7"/>')}</span><span>Phân bố dầu cuối tháng</span></button>` : ''}
+              ${hpOv('cashbook') ? `<button type="button" class="mob-quick-btn" onclick="openLoadingDriverModal()"><span class="mob-quick-dot" style="background:#f0fdf4;color:#047857;">${svgIco('<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>')}</span><span>Đối soát bốc xếp</span></button>` : ''}
+              ${hpOv('employees') ? `<button type="button" class="mob-quick-btn" onclick="switchTab('employees')"><span class="mob-quick-dot" style="background:#f5f3ff;color:#6d28d9;">${svgIco('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>')}</span><span>Nhân viên</span></button>` : ''}
             </div>
 
             <div class="mob-spotlight-banner" onclick="${unpricedPurCnt > 0 && hpOv('purchases') ? "switchTab('purchases')" : "openCostDetailModal('Theo dõi Nợ vay')"}">
@@ -2506,8 +2533,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                 <span style="font-size:11px;color:var(--muted);font-weight:600;">Đến:</span><input type="date" class="input" style="width:auto;" value="${ovTo}" onchange="state.ovTo=this.value;renderMain()" />
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                ${(ovFrom && isMonthLocked(ovFrom)) ? `<span class="badge" style="background:#fee2e2;color:#b91c1c;padding:4px 8px;">🔒 ${fmtMonthVN(ovFrom.slice(0,7))} đã khóa sổ</span>` : ''}
-                ${hasPerm(u, 'admin') ? `<button type="button" class="btn btn-outline btn-sm" onclick="openPeriodLockModal()">🔒 Khóa sổ (${(state.data.lockedMonths||[]).length})</button>` : ''}
+                ${(ovFrom && isMonthLocked(ovFrom)) ? `<span class="badge" style="background:#fee2e2;color:#b91c1c;padding:4px 8px;display:inline-flex;align-items:center;">${ico14('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>')}${fmtMonthVN(ovFrom.slice(0,7))} đã khóa sổ</span>` : ''}
+                ${hasPerm(u, 'admin') ? `<button type="button" class="btn btn-outline btn-sm" onclick="openPeriodLockModal()">${ico14('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>')}Khóa sổ (${(state.data.lockedMonths||[]).length})</button>` : ''}
                 <button class="btn btn-outline btn-sm" onclick="exportOverviewExcel()">${ico14('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>')}Xuất Excel</button>
                 <button class="btn btn-primary btn-sm" onclick="window.print()">${ico14('<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>')}In / Lưu PDF</button>
               </div>
@@ -2518,10 +2545,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
             const al = getExecutiveAlerts();
             if (!al.lowStock.length && !al.overdueCustomers.length && !al.unpricedPur) return '';
             return `<div id="ov-ceo-alerts" class="ka-alert-strip">
-              <span style="font-size:12px;font-weight:800;color:#9a3412;">⚠ Cảnh báo Điều hành:</span>
-              ${al.lowStock.length ? `<button type="button" class="ka-alert-pill" style="border-color:#fed7aa;color:#b45309;" onclick="openCeoAlertModal('stock')">📦 ${al.lowStock.length} hàng tồn thấp</button>` : ''}
-              ${al.overdueCustomers.length ? `<button type="button" class="ka-alert-pill" style="border-color:#fecaca;color:#b91c1c;" onclick="openCeoAlertModal('debt')">⏳ ${al.overdueCustomers.length} khách nợ &gt; 30 ngày</button>` : ''}
-              ${al.unpricedPur && hasPerm(u, 'purchases') ? `<button type="button" class="ka-alert-pill" style="border-color:#fde68a;color:#92400e;" onclick="state.mhSubTab='import';state.purMissingPriceOnly=true;switchTab('purchases')">🧾 ${al.unpricedPur} phiếu nhập chờ chốt giá</button>` : ''}
+              <span style="font-size:12px;font-weight:800;color:#9a3412;display:inline-flex;align-items:center;">${ico14('<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>')}Cảnh báo Điều hành:</span>
+              ${al.lowStock.length ? `<button type="button" class="ka-alert-pill" style="border-color:#fed7aa;color:#b45309;display:inline-flex;align-items:center;" onclick="openCeoAlertModal('stock')">${ico14('<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>')}${al.lowStock.length} hàng tồn thấp</button>` : ''}
+              ${al.overdueCustomers.length ? `<button type="button" class="ka-alert-pill" style="border-color:#fecaca;color:#b91c1c;display:inline-flex;align-items:center;" onclick="openCeoAlertModal('debt')">${ico14('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>')}${al.overdueCustomers.length} khách nợ &gt; 30 ngày</button>` : ''}
+              ${al.unpricedPur && hasPerm(u, 'purchases') ? `<button type="button" class="ka-alert-pill" style="border-color:#fde68a;color:#92400e;display:inline-flex;align-items:center;" onclick="state.mhSubTab='import';state.purMissingPriceOnly=true;switchTab('purchases')">${ico14('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>')}${al.unpricedPur} phiếu nhập chờ chốt giá</button>` : ''}
             </div>`;
           })()}
 
@@ -3661,29 +3688,12 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       const mode = d.csMode || 'detail';
       const sum = d.csSummary || { rows: [], batchList: [] };
       const flatItems = [];
-      if (mode === 'summary') {
-        sum.rows.forEach((r, idx) => flatItems.push({
-          s: { date: '', code: String(idx + 1), batch: r.retQty > 0 ? `Xuất ${r.outQty} / Trả ${r.retQty}` : 'Tổng hợp', isReturn: r.netTotal < 0, isDiscount: false },
-          i: { name: r.name, qty: r.netQty, unit: r.unit, price: r.price },
-          isFirst: true
-        }));
-      } else if (mode === 'by_batch') {
-        sum.rows.forEach((r, idx) => {
-          const bStr = sum.batchList.map(b => {
-            const c = r.byBatch[b];
-            const q = c ? Math.round(c.netQty * 1000) / 1000 : 0;
-            return q ? `${b}: ${q}` : '';
-          }).filter(Boolean).join(', ');
-          flatItems.push({
-            s: { date: '', code: String(idx + 1), batch: bStr || '—', isReturn: r.netTotal < 0, isDiscount: false },
-            i: { name: r.name, qty: r.netQty, unit: r.unit, price: r.price },
-            isFirst: true
-          });
-        });
-      } else {
+      if (mode === 'detail') {
         d.filteredSales.forEach(s => (s.items || []).forEach((i, idx) => flatItems.push({ s, i, isFirst: idx === 0 })));
       }
-      const W = 960, H = 490 + flatItems.length * 32 + (batchRows.length + 2) * 28;
+      const rowCount = mode === 'detail' ? flatItems.length : sum.rows.length;
+      const extraBatchW = mode === 'by_batch' ? Math.max(0, (sum.batchList.length - 3) * 85) : 0;
+      const W = 960 + extraBatchW, H = 490 + rowCount * 32 + (batchRows.length + 2) * 28;
       const cv = document.createElement('canvas');
       cv.width = W; cv.height = H;
       const ctx = cv.getContext('2d');
@@ -3705,7 +3715,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
 
         ctx.fillStyle = '#0f172a'; ctx.font = 'bold 20px Inter, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('BẢNG TỔNG HỢP HOÁ ĐƠN', W / 2, 140);
+        const subTitle = mode === 'summary' ? 'BẢNG TỔNG HỢP MẶT HÀNG' : (mode === 'by_batch' ? 'BẢNG TỔNG HỢP THEO TỪNG ĐỢT' : 'BẢNG TỔNG HỢP HOÁ ĐƠN');
+        ctx.fillText(subTitle, W / 2, 140);
         ctx.textAlign = 'left';
 
         ctx.fillStyle = '#f8fafc'; ctx.fillRect(32, 154, W - 64, 68);
@@ -3716,45 +3727,120 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         ctx.fillText(`Địa chỉ: ${custObj.address || '—'}${custObj.project ? '  |  Công trình: ' + custObj.project : ''}`, 46, 196);
         ctx.fillText(`Phạm vi: ${d.activeBatches.join(', ')}   |   Ngày lập: ${new Date().toLocaleDateString('vi-VN')}`, 46, 214);
 
-        const cols = [32, 122, 202, 268, 560, 650, 780, W - 32];
         const tTop = 236, rH = 32;
-        ctx.fillStyle = '#f1f5f9'; ctx.fillRect(32, tTop, W - 64, rH);
-        ctx.strokeStyle = '#334155'; ctx.strokeRect(32, tTop, W - 64, rH);
-        cols.slice(1, -1).forEach(x => { ctx.beginPath(); ctx.moveTo(x, tTop); ctx.lineTo(x, tTop + rH); ctx.stroke(); });
-
-        ctx.fillStyle = '#0f172a'; ctx.font = 'bold 13px Inter, sans-serif';
-        ctx.fillText('Ngày', 40, tTop + 21); ctx.fillText('Mã đơn', 130, tTop + 21);
-        ctx.fillText('Đợt', 210, tTop + 21); ctx.fillText('Hàng hoá', 276, tTop + 21);
-        ctx.textAlign = 'right';
-        ctx.fillText('Số lượng', 642, tTop + 21); ctx.fillText('Đơn giá', 772, tTop + 21); ctx.fillText('Thành tiền', W - 40, tTop + 21);
-        ctx.textAlign = 'left';
-
         let y = tTop + rH;
-        ctx.font = '13px Inter, sans-serif';
-        flatItems.forEach(({ s, i, isFirst }) => {
-          const isNeg = !!(s.isReturn || s.isDiscount);
-          ctx.strokeStyle = '#64748b'; ctx.strokeRect(32, y, W - 64, rH);
-          cols.slice(1, -1).forEach(x => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + rH); ctx.stroke(); });
-          ctx.fillStyle = isNeg ? '#dc2626' : '#0f172a';
-          if (isFirst) {
-            ctx.fillText(s.date || '', 40, y + 21);
-            ctx.fillText(s.code || s.id, 130, y + 21);
-            ctx.fillText(s.batch || 'Đợt 1', 210, y + 21);
-          }
-          ctx.fillText(String(i.name || '').slice(0, 32) + (s.isReturn ? ' (Trả về)' : (s.isDiscount ? ' (Chiết khấu)' : '')), 276, y + 21);
+
+        if (mode === 'summary') {
+          const cols = [32, 82, 392, 462, 548, 632, 722, 828, W - 32];
+          ctx.fillStyle = '#f1f5f9'; ctx.fillRect(32, tTop, W - 64, rH);
+          ctx.strokeStyle = '#334155'; ctx.strokeRect(32, tTop, W - 64, rH);
+          cols.slice(1, -1).forEach(x => { ctx.beginPath(); ctx.moveTo(x, tTop); ctx.lineTo(x, tTop + rH); ctx.stroke(); });
+          ctx.fillStyle = '#0f172a'; ctx.font = 'bold 12.5px Inter, sans-serif';
+          ctx.textAlign = 'center'; ctx.fillText('STT', 57, tTop + 21); ctx.fillText('ĐVT', 427, tTop + 21);
+          ctx.textAlign = 'left'; ctx.fillText('Hàng hoá', 90, tTop + 21);
           ctx.textAlign = 'right';
-          ctx.fillText(`${i.qty} ${i.unit || ''}`, 642, y + 21);
-          ctx.fillText(fmtVND(i.price || 0), 772, y + 21);
-          ctx.font = 'bold 13px Inter, sans-serif';
-          ctx.fillText((isNeg ? '-' : '') + fmtVND((i.qty || 0) * (i.price || 0)), W - 40, y + 21);
-          ctx.font = '13px Inter, sans-serif';
+          ctx.fillText('SL xuất', 540, tTop + 21); ctx.fillText('Trả về', 624, tTop + 21); ctx.fillText('Thực nhận', 714, tTop + 21);
+          ctx.fillText('Đơn giá', 820, tTop + 21); ctx.fillText('Thành tiền', W - 40, tTop + 21);
           ctx.textAlign = 'left';
-          y += rH;
-        });
+          ctx.font = '12.5px Inter, sans-serif';
+          sum.rows.forEach((r, idx) => {
+            ctx.strokeStyle = '#64748b'; ctx.strokeRect(32, y, W - 64, rH);
+            cols.slice(1, -1).forEach(x => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + rH); ctx.stroke(); });
+            ctx.fillStyle = '#0f172a';
+            ctx.textAlign = 'center'; ctx.fillText(String(idx + 1), 57, y + 21); ctx.fillText(r.unit || '—', 427, y + 21);
+            ctx.textAlign = 'left'; ctx.fillText(String(r.name || '').slice(0, 34), 90, y + 21);
+            ctx.textAlign = 'right';
+            ctx.fillText(String(r.outQty), 540, y + 21);
+            ctx.fillStyle = r.retQty > 0 ? '#dc2626' : '#64748b'; ctx.fillText(r.retQty > 0 ? '-' + r.retQty : '0', 624, y + 21);
+            ctx.fillStyle = '#0f172a'; ctx.font = 'bold 12.5px Inter, sans-serif'; ctx.fillText(String(r.netQty), 714, y + 21);
+            ctx.font = '12.5px Inter, sans-serif'; ctx.fillText(fmtVND(r.price), 820, y + 21);
+            ctx.fillStyle = r.netTotal < 0 ? '#dc2626' : '#0f172a'; ctx.font = 'bold 12.5px Inter, sans-serif';
+            ctx.fillText(fmtVND(r.netTotal), W - 40, y + 21);
+            ctx.font = '12.5px Inter, sans-serif'; ctx.textAlign = 'left';
+            y += rH;
+          });
+        } else if (mode === 'by_batch') {
+          const bList = sum.batchList || [];
+          const fixedLeft = [32, 76, 336, 400, 505];
+          const rightArea = (W - 32) - 505;
+          const batchColW = Math.floor((rightArea - 210) / Math.max(1, bList.length));
+          const cols = [...fixedLeft];
+          let cx = 505;
+          for (let bi = 0; bi < bList.length; bi++) { cx += batchColW; cols.push(cx); }
+          cols.push(cx + 80);
+          cols.push(W - 32);
+          ctx.fillStyle = '#f1f5f9'; ctx.fillRect(32, tTop, W - 64, rH);
+          ctx.strokeStyle = '#334155'; ctx.strokeRect(32, tTop, W - 64, rH);
+          cols.slice(1, -1).forEach(x => { ctx.beginPath(); ctx.moveTo(x, tTop); ctx.lineTo(x, tTop + rH); ctx.stroke(); });
+          ctx.fillStyle = '#0f172a'; ctx.font = 'bold 12px Inter, sans-serif';
+          ctx.textAlign = 'center'; ctx.fillText('STT', 54, tTop + 21); ctx.fillText('ĐVT', 368, tTop + 21);
+          ctx.textAlign = 'left'; ctx.fillText('Hàng hoá', 84, tTop + 21);
+          ctx.textAlign = 'right';
+          ctx.fillText('Đơn giá', 498, tTop + 21);
+          bList.forEach((b, bi) => ctx.fillText(b, cols[5 + bi] - 8, tTop + 21));
+          ctx.fillText('Tổng SL', cols[cols.length - 2] - 8, tTop + 21);
+          ctx.fillText('Tổng tiền', W - 40, tTop + 21);
+          ctx.textAlign = 'left';
+          ctx.font = '12px Inter, sans-serif';
+          sum.rows.forEach((r, idx) => {
+            ctx.strokeStyle = '#64748b'; ctx.strokeRect(32, y, W - 64, rH);
+            cols.slice(1, -1).forEach(x => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + rH); ctx.stroke(); });
+            ctx.fillStyle = '#0f172a';
+            ctx.textAlign = 'center'; ctx.fillText(String(idx + 1), 54, y + 21); ctx.fillText(r.unit || '—', 368, y + 21);
+            ctx.textAlign = 'left'; ctx.fillText(String(r.name || '').slice(0, 28), 84, y + 21);
+            ctx.textAlign = 'right'; ctx.fillText(fmtVND(r.price), 498, y + 21);
+            bList.forEach((b, bi) => {
+              const cell = r.byBatch[b];
+              const q = cell ? Math.round(cell.netQty * 1000) / 1000 : 0;
+              ctx.fillStyle = q < 0 ? '#dc2626' : (q > 0 ? '#0f172a' : '#94a3b8');
+              ctx.fillText(q !== 0 ? String(q) : '—', cols[5 + bi] - 8, y + 21);
+            });
+            ctx.fillStyle = '#0f172a'; ctx.font = 'bold 12px Inter, sans-serif';
+            ctx.fillText(String(r.netQty), cols[cols.length - 2] - 8, y + 21);
+            ctx.fillStyle = r.netTotal < 0 ? '#dc2626' : '#1d4ed8';
+            ctx.fillText(fmtVND(r.netTotal), W - 40, y + 21);
+            ctx.font = '12px Inter, sans-serif'; ctx.textAlign = 'left';
+            y += rH;
+          });
+        } else {
+          const cols = [32, 122, 202, 268, 560, 650, 780, W - 32];
+          ctx.fillStyle = '#f1f5f9'; ctx.fillRect(32, tTop, W - 64, rH);
+          ctx.strokeStyle = '#334155'; ctx.strokeRect(32, tTop, W - 64, rH);
+          cols.slice(1, -1).forEach(x => { ctx.beginPath(); ctx.moveTo(x, tTop); ctx.lineTo(x, tTop + rH); ctx.stroke(); });
+
+          ctx.fillStyle = '#0f172a'; ctx.font = 'bold 13px Inter, sans-serif';
+          ctx.fillText('Ngày', 40, tTop + 21); ctx.fillText('Mã đơn', 130, tTop + 21);
+          ctx.fillText('Đợt', 210, tTop + 21); ctx.fillText('Hàng hoá', 276, tTop + 21);
+          ctx.textAlign = 'right';
+          ctx.fillText('Số lượng', 642, tTop + 21); ctx.fillText('Đơn giá', 772, tTop + 21); ctx.fillText('Thành tiền', W - 40, tTop + 21);
+          ctx.textAlign = 'left';
+
+          ctx.font = '13px Inter, sans-serif';
+          flatItems.forEach(({ s, i, isFirst }) => {
+            const isNeg = !!(s.isReturn || s.isDiscount);
+            ctx.strokeStyle = '#64748b'; ctx.strokeRect(32, y, W - 64, rH);
+            cols.slice(1, -1).forEach(x => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + rH); ctx.stroke(); });
+            ctx.fillStyle = isNeg ? '#dc2626' : '#0f172a';
+            if (isFirst) {
+              ctx.fillText(s.date || '', 40, y + 21);
+              ctx.fillText(s.code || s.id, 130, y + 21);
+              ctx.fillText(s.batch || 'Đợt 1', 210, y + 21);
+            }
+            ctx.fillText(String(i.name || '').slice(0, 32) + (s.isReturn ? ' (Trả về)' : (s.isDiscount ? ' (Chiết khấu)' : '')), 276, y + 21);
+            ctx.textAlign = 'right';
+            ctx.fillText(`${i.qty} ${i.unit || ''}`, 642, y + 21);
+            ctx.fillText(fmtVND(i.price || 0), 772, y + 21);
+            ctx.font = 'bold 13px Inter, sans-serif';
+            ctx.fillText((isNeg ? '-' : '') + fmtVND((i.qty || 0) * (i.price || 0)), W - 40, y + 21);
+            ctx.font = '13px Inter, sans-serif';
+            ctx.textAlign = 'left';
+            y += rH;
+          });
+        }
 
         // Per-batch summary table
         y += 14;
-        const bCols = [32, 240, 420, 580, 750, W - 32];
+        const bCols = [32, Math.round(W * 0.24), Math.round(W * 0.44), Math.round(W * 0.60), Math.round(W * 0.78), W - 32];
         const bH = 28;
         ctx.fillStyle = '#f1f5f9'; ctx.fillRect(32, y, W - 64, bH);
         ctx.strokeStyle = '#334155'; ctx.strokeRect(32, y, W - 64, bH);
@@ -3762,9 +3848,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         ctx.fillStyle = '#0f172a'; ctx.font = 'bold 12px Inter, sans-serif';
         ctx.fillText('Chi tiết theo Đợt', 42, y + 18);
         ctx.textAlign = 'right';
-        ctx.fillText('Tổng tiền hàng', 412, y + 18);
-        ctx.fillText('Hàng trả về', 572, y + 18);
-        ctx.fillText('Đã thanh toán', 742, y + 18);
+        ctx.fillText('Tổng tiền hàng', bCols[2] - 8, y + 18);
+        ctx.fillText('Hàng trả về', bCols[3] - 8, y + 18);
+        ctx.fillText('Đã thanh toán', bCols[4] - 8, y + 18);
         ctx.fillText('Còn nợ', W - 40, y + 18);
         ctx.textAlign = 'left';
         y += bH;
@@ -3776,9 +3862,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           ctx.fillText(r.batch, 42, y + 18);
           ctx.font = '12.5px Inter, sans-serif';
           ctx.textAlign = 'right';
-          ctx.fillText(fmtVND(r.goods), 412, y + 18);
-          ctx.fillStyle = '#dc2626'; ctx.fillText('-' + fmtVND(r.ret), 572, y + 18);
-          ctx.fillStyle = '#059669'; ctx.fillText(fmtVND(r.paid), 742, y + 18);
+          ctx.fillText(fmtVND(r.goods), bCols[2] - 8, y + 18);
+          ctx.fillStyle = '#dc2626'; ctx.fillText('-' + fmtVND(r.ret), bCols[3] - 8, y + 18);
+          ctx.fillStyle = '#059669'; ctx.fillText(fmtVND(r.paid), bCols[4] - 8, y + 18);
           ctx.fillStyle = '#dc2626'; ctx.font = 'bold 12.5px Inter, sans-serif';
           ctx.fillText(fmtVND(r.debt), W - 40, y + 18);
           ctx.textAlign = 'left';
@@ -3791,9 +3877,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         ctx.fillStyle = '#0f172a'; ctx.font = 'bold 13px Inter, sans-serif';
         ctx.fillText('TỔNG CỘNG', 42, y + 19);
         ctx.textAlign = 'right';
-        ctx.fillStyle = '#2563eb'; ctx.fillText(fmtVND(d.totalGoods), 412, y + 19);
-        ctx.fillStyle = '#dc2626'; ctx.fillText('-' + fmtVND(d.totalReturn), 572, y + 19);
-        ctx.fillStyle = '#059669'; ctx.fillText(fmtVND(d.totalPaid), 742, y + 19);
+        ctx.fillStyle = '#2563eb'; ctx.fillText(fmtVND(d.totalGoods), bCols[2] - 8, y + 19);
+        ctx.fillStyle = '#dc2626'; ctx.fillText('-' + fmtVND(d.totalReturn), bCols[3] - 8, y + 19);
+        ctx.fillStyle = '#059669'; ctx.fillText(fmtVND(d.totalPaid), bCols[4] - 8, y + 19);
         ctx.fillStyle = d.finalDebt < 0 ? '#15803d' : '#dc2626'; ctx.fillText((d.finalDebt < 0 ? 'Khách dư: ' : '') + fmtVND(Math.abs(d.finalDebt)), W - 40, y + 19);
         ctx.textAlign = 'left';
         y += bH;
@@ -3908,7 +3994,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                         <td class="text-right" style="color:var(--emerald)">${fmtVND(s.paid)}</td>
                         <td class="text-right" style="font-weight:700;color:${diff>0?'var(--rose)':'var(--emerald)'}">${diff >= 0 ? fmtVND(diff) : 'Dư +' + fmtVND(Math.abs(diff))}</td>
                         <td class="text-right" style="white-space:nowrap;" onclick="event.stopPropagation()">
-                          <button class="btn btn-outline btn-sm" title="${s.proofPhoto?'Xem ảnh chứng từ':'Đính kèm ảnh phiếu cân/biên bản'}" style="${s.proofPhoto?'border-color:#047857;color:#047857;background:#ecfdf5;':''}" onclick="openProofPhotoModal('sale','${s.id}')">${s.proofPhoto?'📷 Ảnh':'📷+'}</button>
+                          <button class="btn btn-outline btn-sm" title="${s.proofPhoto?'Xem ảnh chứng từ':'Đính kèm ảnh phiếu cân/biên bản'}" style="${s.proofPhoto?'border-color:#047857;color:#047857;background:#ecfdf5;':''}" onclick="openProofPhotoModal('sale','${s.id}')">${ico14('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>')}${s.proofPhoto?'Ảnh':'+'}</button>
                           <button class="btn btn-outline btn-sm" onclick="editSaleOrder('${s.id}')">Sửa</button>
                           <button class="btn btn-outline btn-sm" style="color:var(--rose)" onclick="cancelSaleOrder('${s.id}')">Xóa</button>
                         </td>
@@ -4002,7 +4088,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                 <div class="ka-proof-box">
                   <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                     ${state.posForm && state.posForm.proofPhoto ? `<img src="${state.posForm.proofPhoto}" class="ka-proof-thumb" alt="Ảnh phiếu cân" />` : ''}
-                    <div style="font-size:11.5px;color:#334155;"><strong>📷 Ảnh Phiếu cân / Biên bản</strong><div style="font-size:10.5px;color:#64748b;">${state.posForm && state.posForm.proofPhoto ? 'Đã đính kèm (tự nén nhẹ)' : 'Chụp hoặc chọn ảnh chứng từ'}</div></div>
+                    <div style="font-size:11.5px;color:#334155;"><strong style="display:inline-flex;align-items:center;">${ico14('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>')}Ảnh Phiếu cân / Biên bản</strong><div style="font-size:10.5px;color:#64748b;">${state.posForm && state.posForm.proofPhoto ? 'Đã đính kèm (tự nén nhẹ)' : 'Chụp hoặc chọn ảnh chứng từ'}</div></div>
                   </div>
                   <div style="display:flex;gap:6px;align-items:center;">
                     <label class="btn btn-outline btn-sm" style="cursor:pointer;">${state.posForm && state.posForm.proofPhoto ? 'Đổi ảnh' : '+ Chọn ảnh'}<input type="file" accept="image/*" style="display:none;" onchange="onPickProofPhoto('pos', this)" /></label>
@@ -6138,26 +6224,15 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         <div class="container">
           <div class="card" style="border-color:#fecdd3;background:linear-gradient(135deg,#fff 0%,#fffafb 100%);">
             <div class="card-header">
-              <span class="card-title">🚀 Khởi Tạo Chạy Thật, Sao Lưu & Nhập Excel</span>
-              <span style="font-size:11.5px;color:#64748b;">Chỉ Admin Việt truy cập</span>
+              <span class="card-title" style="display:inline-flex;align-items:center;">${ico14('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>')}Sao lưu, Khôi phục &amp; Cập nhật Phiên bản</span>
+              <span style="font-size:11.5px;color:#64748b;">Phiên bản ${APP_VERSION} • Chỉ Admin Việt truy cập</span>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-              <button type="button" class="btn btn-emerald btn-sm" onclick="exportBackupJSON()">💾 Sao lưu Toàn bộ (.json)</button>
-              <label class="btn btn-outline btn-sm" style="cursor:pointer;">♻ Khôi phục / Ghép dữ liệu (.json)<input type="file" accept=".json,application/json" style="display:none;" onchange="importBackupJSON(this)" /></label>
-              <button type="button" class="btn btn-outline btn-sm" onclick="restoreSafetySnapshotFromIDB()">🛟 Khôi phục bản tự động trên máy</button>
-              <button type="button" class="btn btn-outline btn-sm" onclick="openExcelImportModal('products')">📥 Nhập Excel / CSV</button>
-              <button type="button" class="btn btn-rose btn-sm" onclick="openProductionResetModal()">🚀 Khởi tạo Chạy Thật / Dọn Dữ Liệu Mẫu</button>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <span class="card-title">🔐 Bảo Mật Tài Khoản &amp; Supabase Auth / RLS</span>
-              <span class="badge" style="background:${(state.data.users||[]).some(u=>u.pass!==undefined||!u.passHash)?'#fef3c7;color:#b45309':'#dcfce7;color:#15803d'};">${(state.data.users||[]).some(u=>u.pass!==undefined||!u.passHash) ? 'Cần mã hóa MK cũ' : '100% MK đã mã hóa SHA-256'}</span>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-              <button type="button" class="btn btn-outline btn-sm" onclick="migrateUsersToHashedPasswords(false)">🔑 Mã hóa toàn bộ MK &amp; Xóa MK thô</button>
-              <button type="button" class="btn btn-primary btn-sm" onclick="openSupabaseSecurityGuideModal()">🛡️ Xem &amp; Copy SQL Bật RLS Supabase</button>
+              <button type="button" class="btn btn-emerald btn-sm" onclick="exportBackupJSON()">${ico14('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>')}Sao lưu Toàn bộ (.json)</button>
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;">${ico14('<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>')}Khôi phục / Ghép dữ liệu (.json)<input type="file" accept=".json,application/json" style="display:none;" onchange="importBackupJSON(this)" /></label>
+              <button type="button" class="btn btn-outline btn-sm" onclick="restoreSafetySnapshotFromIDB()">${ico14('<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>')}Khôi phục bản tự động trên máy</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="openExcelImportModal('products')">${ico14('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/>')}Nhập Excel / CSV</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="publishAppVersionSignal(false)">${ico14('<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>')}Báo các máy cập nhật</button>
             </div>
           </div>
 
@@ -7607,7 +7682,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
               <div style="display:flex; flex-wrap:wrap; gap:6px;">
                 <button class="btn btn-outline btn-sm" onclick="document.getElementById('kh-cols-modal').classList.add('open')">Tùy chọn cột</button>
                 <button class="btn btn-outline btn-sm" onclick="openGroupManagerModal()">Nhóm KH</button>
-                <button class="btn btn-outline btn-sm" onclick="openExcelImportModal('customers')">📥 Nhập Excel</button>
+                <button class="btn btn-outline btn-sm" onclick="openExcelImportModal('customers')">${ico14('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/>')}Nhập Excel</button>
                 <button class="btn btn-primary btn-sm" onclick="openAddCustomerModal()">+ Thêm KH</button>
               </div>
             </div>
@@ -8025,7 +8100,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
               <button class="btn btn-sm ${state.hhSubTab==='pricing'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.hhSubTab='pricing';renderMain()">${ico14('<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>')}Thiết lập giá</button>
               <button class="btn btn-sm ${state.hhSubTab==='stockcheck'?'btn-primary':'btn-outline'}" style="border:none;" onclick="state.hhSubTab='stockcheck';renderMain()">${ico14('<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>')}Kiểm kho</button>
             </div>
-            ${state.hhSubTab==='list' ? `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline" onclick="openExcelImportModal('products')">📥 Nhập Excel/CSV</button><button class="btn btn-primary" onclick="document.getElementById('add-prod-modal').classList.add('open')">+ Thêm hàng hoá</button></div>` : ''}
+            ${state.hhSubTab==='list' ? `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline" onclick="openExcelImportModal('products')">${ico14('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/>')}Nhập Excel/CSV</button><button class="btn btn-primary" onclick="document.getElementById('add-prod-modal').classList.add('open')">+ Thêm hàng hoá</button></div>` : ''}
           </div>
 
           <!-- Bộ lọc dùng chung -->
@@ -11371,6 +11446,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         }
         const staleKeys = [];
         for (const m of metas) {
+          if (m.key === 'appVersion') {
+            if (_lastUpdatedAt.appVersion !== m.updated_at) staleKeys.push('appVersion');
+            continue;
+          }
           if (!SYNC_KEYS.includes(m.key)) continue;
           const localRaw = state.data[m.key] !== undefined ? JSON.stringify(state.data[m.key]) : '';
           const isDirty = _lastHashes[m.key] && _lastHashes[m.key] !== localRaw;
@@ -11384,6 +11463,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         let changed = false;
         _isApplyingRemote = true;
         rows.forEach(row => {
+          if (row.key === 'appVersion') { _lastUpdatedAt.appVersion = row.updated_at || ''; _checkRemoteAppVersion(row.data); return; }
           if (row.data === undefined || row.data === null) return;
           const raw = JSON.stringify(row.data);
           _lastUpdatedAt[row.key] = row.updated_at || '';
@@ -11413,7 +11493,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       _rtChannel = _sb.channel('app_store_changes')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'app_store' }, payload => {
           const row = payload.new;
-          if (!row || !SYNC_KEYS.includes(row.key)) return;
+          if (!row) return;
+          if (row.key === 'appVersion') { _checkRemoteAppVersion(row.data); return; }
+          if (!SYNC_KEYS.includes(row.key)) return;
           if (row.data === undefined || row.data === null) {
             if (typeof pullUpdatedCloudKeys === 'function') pullUpdatedCloudKeys();
             return;
@@ -11528,7 +11610,13 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         }
         if (data && data.length > 0) {
           _isApplyingRemote = true;
+          let remoteAppVer = '';
           data.forEach(row => {
+            if (row.key === 'appVersion') {
+              remoteAppVer = String(row.data || '');
+              _lastUpdatedAt.appVersion = row.updated_at || '';
+              return;
+            }
             if (SYNC_KEYS.includes(row.key)) {
               state.data[row.key] = row.data;
               _lastHashes[row.key] = JSON.stringify(row.data);
@@ -11536,6 +11624,11 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
               if (Array.isArray(row.data)) _cloudCounts[row.key] = row.data.length;
             }
           });
+          if (remoteAppVer && _compareVersions(remoteAppVer, APP_VERSION) > 0) {
+            _checkRemoteAppVersion(remoteAppVer);
+          } else if (state.currentUser && hasPerm(state.currentUser, 'admin') && (!remoteAppVer || _compareVersions(APP_VERSION, remoteAppVer) > 0)) {
+            setTimeout(() => publishAppVersionSignal(true), 400);
+          }
           _cacheLocalSafe();
           _isApplyingRemote = false;
           _hasCloudDataApplied = true;
