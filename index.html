@@ -657,7 +657,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
-    const APP_VERSION = '2026.12.21-3';
+    const APP_VERSION = '2026.12.21-4';
     const STORAGE_KEY = 'khoi_an_vlxd_rbac_v3';
     let _updateBannerShown = false;
     function applyAppUpdateNow(remoteVer) {
@@ -2416,6 +2416,32 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           custMap[cn].cost += sign * sq * (it.cost || 0);
         });
       });
+      // Doanh thu, Lợi nhuận gộp & Tỷ suất theo từng Hàng hoá
+      const prodProfitMap = {};
+      sales.forEach(s => {
+        if (s.isOpeningDebt || s.isDiscount) return;
+        const sign = s.isReturn ? -1 : 1;
+        (s.items || []).forEach(it => {
+          const pName = (it.name || '').trim() || 'Hàng hóa';
+          const pUnit = (it.unit || '').trim();
+          const key = pName.toLowerCase();
+          if (!prodProfitMap[key]) prodProfitMap[key] = { name: pName, unit: pUnit, qty: 0, rev: 0, cost: 0 };
+          const q = Number(it.qty) || 0;
+          const sq = it.supQty !== undefined ? (Number(it.supQty) || 0) : q;
+          prodProfitMap[key].qty += sign * q;
+          prodProfitMap[key].rev += sign * q * (Number(it.price) || 0);
+          prodProfitMap[key].cost += sign * sq * (Number(it.cost) || 0);
+        });
+      });
+      const ovPQ = removeAccents((state.ovProdSearch || '').trim());
+      const prodProfitRows = Object.values(prodProfitMap).map(r => {
+        const profit = r.rev - r.cost;
+        const margin = r.rev > 0 ? (profit / r.rev) * 100 : 0;
+        return { ...r, qty: Math.round(r.qty * 1000) / 1000, profit, margin };
+      }).filter(r => !ovPQ || removeAccents(`${r.name} ${r.unit}`).includes(ovPQ))
+        .sort((a, b) => b.profit - a.profit);
+      window._ovProdProfitRows = prodProfitRows;
+
       const ovCG = state.ovCustGroup || 'all';
       const ovCQ = removeAccents((state.ovCustSearch || '').trim());
       const custRows = Object.entries(custMap).map(([name, d]) => {
@@ -2746,8 +2772,60 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
               </table>
             </div>
           </div>
+
+          <div class="card">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px;justify-content:space-between;">
+              <span class="card-title">Doanh thu, Lợi nhuận gộp &amp; Tỷ suất theo Hàng hoá (${prodProfitRows.length} mã)</span>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <input id="ov-prod-search-input" class="input" style="width:200px;" value="${state.ovProdSearch || ''}" oninput="state.ovProdSearch=this.value;renderKeepFocus('ov-prod-search-input')" placeholder="Tìm tên hàng hoá..." />
+                <button type="button" class="btn btn-outline btn-sm" onclick="exportOvProdProfitExcel()">${ico14('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>')}Xuất Excel</button>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th class="text-center">STT</th><th>Hàng hoá</th><th class="text-right">SL bán</th><th class="text-right">Doanh thu</th><th class="text-right">Giá vốn</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right">Tỷ suất (%)</th></tr></thead>
+                <tbody>
+                  ${(() => {
+                    if (prodProfitRows.length === 0) return '<tr><td colspan="7" class="text-center" style="color:var(--muted);padding:18px;">Chưa có dữ liệu bán hàng trong kỳ.</td></tr>';
+                    const opLim = getTblLimit('ovProd');
+                    const sliced = prodProfitRows.slice(0, opLim);
+                    const sumRev = prodProfitRows.reduce((s, r) => s + r.rev, 0);
+                    const sumCost = prodProfitRows.reduce((s, r) => s + r.cost, 0);
+                    const sumProf = sumRev - sumCost;
+                    const sumMargin = sumRev > 0 ? (sumProf / sumRev) * 100 : 0;
+                    return sliced.map((r, idx) => {
+                      const mColor = r.margin < 0 ? 'var(--rose)' : (r.margin < 5 ? '#b45309' : 'var(--emerald)');
+                      return `<tr>
+                        <td class="text-center">${idx + 1}</td>
+                        <td><strong>${r.name}</strong></td>
+                        <td class="text-right">${r.qty} ${r.unit}</td>
+                        <td class="text-right" style="color:var(--blue);font-weight:600;">${fmtVND(r.rev)}</td>
+                        <td class="text-right" style="color:var(--muted);">${fmtVND(r.cost)}</td>
+                        <td class="text-right" style="font-weight:700;color:${r.profit>=0?'var(--emerald)':'var(--rose)'}">${fmtVND(r.profit)}</td>
+                        <td class="text-right" style="font-weight:700;color:${mColor};">${r.margin.toFixed(1)}%</td>
+                      </tr>`;
+                    }).join('') + renderMoreRow('ovProd', sliced.length, prodProfitRows.length, 7) + `<tr style="background:#f8fafc;font-weight:800;"><td colspan="3">TỔNG CỘNG (${prodProfitRows.length} mặt hàng)</td><td class="text-right" style="color:var(--blue);">${fmtVND(sumRev)}</td><td class="text-right" style="color:var(--muted);">${fmtVND(sumCost)}</td><td class="text-right" style="color:${sumProf>=0?'var(--emerald)':'var(--rose)'}">${fmtVND(sumProf)}</td><td class="text-right" style="color:${sumMargin>=0?'var(--emerald)':'var(--rose)'}">${sumMargin.toFixed(1)}%</td></tr>`;
+                  })()}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       `;
+    }
+
+
+    function exportOvProdProfitExcel() {
+      const rows = window._ovProdProfitRows || [];
+      if (!rows.length) return showToast('Chưa có dữ liệu để xuất!');
+      const csvRows = [['STT', 'Hàng hoá', 'ĐVT', 'SL bán', 'Doanh thu', 'Giá vốn', 'Lợi nhuận gộp', 'Tỷ suất (%)']];
+      rows.forEach((r, idx) => csvRows.push([idx + 1, r.name, r.unit, r.qty, Math.round(r.rev), Math.round(r.cost), Math.round(r.profit), r.margin.toFixed(1) + '%']));
+      const csv = '\uFEFF' + csvRows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      a.download = `LoiNhuan_HangHoa_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      showToast('Đã xuất Excel Lợi nhuận theo Hàng hoá!');
     }
 
     function renderShareholders(el) {
