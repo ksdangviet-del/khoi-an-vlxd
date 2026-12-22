@@ -657,7 +657,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
-    const APP_VERSION = '2026.12.22-2';
+    const APP_VERSION = '2026.12.22-3';
     const STORAGE_KEY = 'khoi_an_vlxd_rbac_v3';
     let _updateBannerShown = false;
     function applyAppUpdateNow(remoteVer) {
@@ -2345,7 +2345,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           const prod = (state.data.products || []).find(p => p.id === it.productId || p.name === it.name);
           const isCaMay = (prod && prod.category === 'Ca máy') || /máy xúc|máy đục|máy đầm/i.test(it.name || '');
           const isChuyenTai = /chuyển tải/i.test(it.name || '');
-          const isFreshConcrete = /bê tông\s*m\d+|bơm\s*(tĩnh|cần)/i.test(it.name || '');
+          const isFreshConcrete = (prod && /bê tông/i.test(prod.category || '')) || /bê tông|bơm\s*(tĩnh|cần)/i.test(it.name || '');
           const itemRev = sign * (it.qty || 0) * (it.price || 0);
           const effUnitCost = (isChuyenTai && tc) ? 0 : getEffectiveItemCost(it, prod);
           const itemCost = sign * (it.supQty !== undefined ? it.supQty : (it.qty || 0)) * effUnitCost;
@@ -4215,7 +4215,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                   return `<button class="btn btn-primary btn-sm" onclick="closeCustomerBatch('${state.saleCustFilter.replace(/'/g, "\\'")}')">Chốt Đợt ${cur} → Đợt ${cur + 1}</button>`;
                 })()}
                 ${(() => {
-                  const isNoTruckNeeded = (s) => s.isReturn || s.isOpeningDebt || s.isDiscount || ((s.items||[]).length > 0 && (s.items||[]).every(it => { const nm = (it.name||'').toLowerCase(); const p = (state.data.products||[]).find(x => x.id === it.productId || x.name === it.name); return (p && p.category === 'Ca máy') || /máy xúc|máy đục|máy đầm|cấp phép|công nợ|triết khấu/i.test(nm); }));
+                  const isNoTruckNeeded = (s) => s.isReturn || s.isOpeningDebt || s.isDiscount || ((s.items||[]).length > 0 && (s.items||[]).every(it => { const nm = (it.name||'').toLowerCase(); const p = (state.data.products||[]).find(x => x.id === it.productId || x.name === it.name); const cat = (p && p.category ? p.category.toLowerCase() : ''); return cat === 'ca máy' || cat.includes('bê tông') || /máy xúc|máy đục|máy đầm|cấp phép|công nợ|triết khấu|bê tông|bơm\s*(tĩnh|cần)/i.test(nm); }));
                   const mpCount = filteredSales.filter(s => !s.isReturn && ((s.items||[]).some(it => (it.price||0) <= 0) || (!isNoTruckNeeded(s) && !(s.truck||'').trim() && (s.extDriver || 0) <= 0 && !(s.extDriverName || '').trim()))).length;
                   return `<button class="btn btn-sm ${state.saleMissingPriceOnly?'btn-primary':'btn-outline'}" style="${state.saleMissingPriceOnly?'background:#d97706;border-color:#d97706;':'color:#b45309;border-color:#fcd34d;background:#fffbeb;'}" onclick="state.saleMissingPriceOnly=!state.saleMissingPriceOnly;renderMain()">Đơn thiếu thông tin (${mpCount})</button>`;
                 })()}
@@ -4232,7 +4232,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                   <thead><tr><th>Mã đơn</th><th>Ngày giao</th><th>Đợt</th><th>Khách hàng / Công trình</th><th class="text-right">Tổng tiền</th><th class="text-right">Đã trả</th><th class="text-right">Còn nợ / Dư</th><th class="text-right">Thao tác</th></tr></thead>
                   <tbody>
                     ${(() => {
-                      const isOnlyCaMayOrder = (s) => (s.items||[]).length > 0 && (s.items||[]).every(it => { const p = (state.data.products||[]).find(x => x.id === it.productId || x.name === it.name); return (p && p.category === 'Ca máy') || /máy xúc|máy đục|máy đầm|cấp phép|công nợ|triết khấu/i.test(it.name || ''); });
+                      const isOnlyCaMayOrder = (s) => (s.items||[]).length > 0 && (s.items||[]).every(it => { const p = (state.data.products||[]).find(x => x.id === it.productId || x.name === it.name); const cat = (p && p.category ? p.category.toLowerCase() : ''); return cat === 'ca máy' || cat.includes('bê tông') || /máy xúc|máy đục|máy đầm|cấp phép|công nợ|triết khấu|bê tông|bơm\s*(tĩnh|cần)/i.test(it.name || ''); });
                       const hasExtTruck = (s) => (s.extDriver || 0) > 0 || !!(s.extDriverName || '').trim();
                       const displaySales = filteredSales.filter(s => (!state.saleCustFilter || s.customer === state.saleCustFilter) && (!state.saleBatchFilter || (s.batch || 'Đợt 1') === state.saleBatchFilter) && (!state.saleMissingPriceOnly || (!s.isReturn && ((s.items||[]).some(it => (it.price||0) <= 0) || (!s.isOpeningDebt && !s.isDiscount && !isOnlyCaMayOrder(s) && !hasExtTruck(s) && !(s.truck||'').trim())))));
                       if (displaySales.length === 0) { const kw = (state.saleHistSearch || '').trim().replace(/</g,'&lt;'); return `<tr><td colspan="8">${renderEmptyState(kw ? `Không tìm thấy đơn hàng khớp "${kw}"` : 'Không có đơn hàng khớp bộ lọc', 'Thử xóa bộ lọc hoặc tạo đơn bán hàng mới.', 'Xóa bộ lọc', "state.saleHistSearch='';state.saleCustFilter='';state.saleBatchFilter='';state.saleMissingPriceOnly=false;renderMain()")}</td></tr>`; }
@@ -8804,6 +8804,54 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       renderKeepFocus('mh-search-input');
     }
 
+    function calcSupplierDebtMap(branch) {
+      const br = branch || 'all';
+      const impBySup = {}, directBySup = {}, retBySup = {}, cashPaidBySup = {};
+      (state.data.purchases || []).forEach(p => {
+        if (br !== 'all' && p.branch !== br) return;
+        const k = (p.supplier || '').trim().toLowerCase();
+        if (!impBySup[k]) impBySup[k] = { tot: 0, paid: 0 };
+        impBySup[k].tot += (Number(p.total) || 0);
+        impBySup[k].paid += (Number(p.paid) || 0);
+      });
+      (state.data.sales || []).forEach(s => {
+        if (br !== 'all' && s.branch !== br) return;
+        (s.items || []).forEach(it => {
+          if (it.supplier && it.supplier !== 'Kho công ty') {
+            const k = it.supplier.trim().toLowerCase();
+            directBySup[k] = (directBySup[k] || 0) + (Number(it.cost) || 0) * (Number(it.qty) || 0);
+          }
+        });
+      });
+      (state.data.purchaseReturns || []).forEach(r => {
+        if (br !== 'all' && r.branch !== br) return;
+        const k = (r.supplier || '').trim().toLowerCase();
+        retBySup[k] = (retBySup[k] || 0) + (Number(r.total) || 0);
+      });
+      (state.data.cashbook || []).forEach(c => {
+        if (c.type !== 'out' || !(c.supplier || '').trim()) return;
+        if (br !== 'all' && c.branch !== br) return;
+        const cnt = (c.content || '').trim();
+        const nt = (c.note || '').trim();
+        if (nt.startsWith('Chi trả NCC tại phiếu nhập') || cnt.includes('Phiếu nhập ')) return;
+        if (/^(đổ dầu|dầu máy|mua bạt)$/i.test(cnt)) return;
+        const k = c.supplier.trim().toLowerCase();
+        cashPaidBySup[k] = (cashPaidBySup[k] || 0) + (Number(c.amount) || 0);
+      });
+      return { impBySup, directBySup, retBySup, cashPaidBySup };
+    }
+
+    function getSupplierDebtStats(supName, branch) {
+      const k = (supName || '').trim().toLowerCase();
+      if (!k) return { totalBuy: 0, paid: 0, debt: 0, advance: 0, rawDebt: 0 };
+      const { impBySup, directBySup, retBySup, cashPaidBySup } = calcSupplierDebtMap(branch || state.branch || 'all');
+      const im = impBySup[k] || { tot: 0, paid: 0 };
+      const totalBuy = Math.max(0, im.tot + (directBySup[k] || 0) - (retBySup[k] || 0));
+      const paid = im.paid + (cashPaidBySup[k] || 0);
+      const rawDebt = totalBuy - paid;
+      return { totalBuy, paid, debt: Math.max(0, rawDebt), advance: rawDebt < 0 ? Math.abs(rawDebt) : 0, rawDebt };
+    }
+
     function renderPurchases(el) {
       if (!state.mhSubTab) state.mhSubTab = 'suppliers';
       if (!state.data.suppliers) {
@@ -8818,38 +8866,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (!state.impDraft) state.impDraft = [];
 
       const q = removeAccents((state.mhSearch || '').trim());
-      const impBySup = {}, directBySup = {}, retBySup = {}, cashPaidBySup = {};
-      (state.data.purchases || []).forEach(p => {
-        if (state.branch !== 'all' && p.branch !== state.branch) return;
-        const k = (p.supplier || '').trim().toLowerCase();
-        if (!impBySup[k]) impBySup[k] = { tot: 0, paid: 0 };
-        impBySup[k].tot += (p.total || 0);
-        impBySup[k].paid += (p.paid || 0);
-      });
-      (state.data.sales || []).forEach(s => {
-        if (state.branch !== 'all' && s.branch !== state.branch) return;
-        (s.items || []).forEach(it => {
-          if (it.supplier && it.supplier !== 'Kho công ty') {
-            const k = it.supplier.trim().toLowerCase();
-            directBySup[k] = (directBySup[k] || 0) + (it.cost || 0) * (it.qty || 0);
-          }
-        });
-      });
-      (state.data.purchaseReturns || []).forEach(r => {
-        if (state.branch !== 'all' && r.branch !== state.branch) return;
-        const k = (r.supplier || '').trim().toLowerCase();
-        retBySup[k] = (retBySup[k] || 0) + (r.total || 0);
-      });
-      (state.data.cashbook || []).forEach(c => {
-        if (c.type !== 'out' || !(c.supplier || '').trim()) return;
-        if (state.branch !== 'all' && c.branch !== state.branch) return;
-        const cnt = (c.content || '').trim();
-        const nt = (c.note || '').trim();
-        if (nt.startsWith('Chi trả NCC tại phiếu nhập') || cnt.includes('Phiếu nhập ')) return;
-        if (/^(đổ dầu|dầu máy|mua bạt)$/i.test(cnt)) return;
-        const k = c.supplier.trim().toLowerCase();
-        cashPaidBySup[k] = (cashPaidBySup[k] || 0) + (Number(c.amount) || 0);
-      });
+      const { impBySup, directBySup, retBySup, cashPaidBySup } = calcSupplierDebtMap(state.branch || 'all');
       const suppliers = state.data.suppliers.map(sup => {
         const k = (sup.name || '').trim().toLowerCase();
         const im = impBySup[k] || { tot: 0, paid: 0 };
@@ -10286,22 +10303,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (!el) return;
       const sName = (supName || '').trim();
       if (!sName) { el.innerHTML = ''; return; }
-      const sLow = sName.toLowerCase();
-      const purs = (state.data.purchases || []).filter(p => (p.supplier || '').trim().toLowerCase() === sLow);
-      const purTotal = purs.reduce((s, p) => s + (Number(p.total) || 0), 0);
-      const purPaidDirect = purs.reduce((s, p) => s + (Number(p.paid) || 0), 0);
-      const retTotal = (state.data.purchaseReturns || []).filter(r => (r.supplier || '').trim().toLowerCase() === sLow).reduce((s, r) => s + (Number(r.total) || 0), 0);
-      const fuelOwe = (state.data.cashbook || []).filter(t => t.type === 'out' && t.staff === 'Nội bộ' && /đổ dầu/i.test(t.content || '') && (t.receiver || '').trim().toLowerCase() === sLow).reduce((s, t) => s + (Number(t.amount) || 0), 0);
-      const cbPaidSup = (state.data.cashbook || []).filter(t => {
-        if (t.type !== 'out' || t.staff === 'Nội bộ') return false;
-        const supMatch = (t.supplier || '').trim().toLowerCase() === sLow || (t.receiver || '').trim().toLowerCase() === sLow;
-        if (!supMatch) return false;
-        const nt = (t.note || '').trim();
-        const cnt = (t.content || '').trim();
-        if (nt.startsWith('Phiếu nhập ') || cnt.includes('Trả tiền phiếu nhập ')) return false;
-        return true;
-      }).reduce((s, t) => s + (Number(t.amount) || 0), 0);
-      const owe = purTotal - retTotal + fuelOwe - purPaidDirect - cbPaidSup;
+      const st = getSupplierDebtStats(sName, state.branch || 'all');
+      const owe = st.rawDebt;
       const fmtOwe = new Intl.NumberFormat('vi-VN').format(Math.round(Math.abs(owe)));
       if (owe > 0) {
         el.innerHTML = `<span style="color:#dc2626;font-weight:600;">Nợ NCC: ${fmtVND(owe)}</span> <button type="button" class="btn btn-outline btn-sm" style="height:20px;padding:0 6px;font-size:10px;margin-left:4px;" onclick="document.getElementById('cb-amount').value='${fmtOwe}';document.getElementById('cb-type').value='out';">Điền nhanh</button>`;
