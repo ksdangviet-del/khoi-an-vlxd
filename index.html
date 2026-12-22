@@ -657,7 +657,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
-    const APP_VERSION = '2026.12.22-1';
+    const APP_VERSION = '2026.12.22-2';
     const STORAGE_KEY = 'khoi_an_vlxd_rbac_v3';
     let _updateBannerShown = false;
     function applyAppUpdateNow(remoteVer) {
@@ -2416,7 +2416,13 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           custMap[cn].cost += sign * sq * (it.cost || 0);
         });
       });
-      // Doanh thu, Lợi nhuận gộp & Tỷ suất theo từng Hàng hoá
+      // Doanh thu, Lợi nhuận gộp & Tỷ suất theo từng Hàng hoá & Nhóm hàng hoá
+      const prodById = new Map();
+      const prodByName = new Map();
+      (state.data.products || []).forEach(p => {
+        if (p.id) prodById.set(p.id, p);
+        if (p.name) prodByName.set(p.name.trim().toLowerCase(), p);
+      });
       const prodProfitMap = {};
       sales.forEach(s => {
         if (s.isOpeningDebt || s.isDiscount) return;
@@ -2425,7 +2431,11 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           const pName = (it.name || '').trim() || 'Hàng hóa';
           const pUnit = (it.unit || '').trim();
           const key = pName.toLowerCase();
-          if (!prodProfitMap[key]) prodProfitMap[key] = { name: pName, unit: pUnit, qty: 0, rev: 0, cost: 0 };
+          if (!prodProfitMap[key]) {
+            const pObj = (it.productId && prodById.get(it.productId)) || prodByName.get(key);
+            const cat = (pObj && pObj.category ? String(pObj.category).trim() : '') || 'Khác';
+            prodProfitMap[key] = { name: pName, unit: pUnit, category: cat, qty: 0, rev: 0, cost: 0 };
+          }
           const q = Number(it.qty) || 0;
           const sq = it.supQty !== undefined ? (Number(it.supQty) || 0) : q;
           prodProfitMap[key].qty += sign * q;
@@ -2433,14 +2443,39 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           prodProfitMap[key].cost += sign * sq * (Number(it.cost) || 0);
         });
       });
-      const ovPQ = removeAccents((state.ovProdSearch || '').trim());
-      const prodProfitRows = Object.values(prodProfitMap).map(r => {
+      const prodProfitAll = Object.values(prodProfitMap).map(r => {
         const profit = r.rev - r.cost;
         const margin = r.rev > 0 ? (profit / r.rev) * 100 : 0;
         return { ...r, qty: Math.round(r.qty * 1000) / 1000, profit, margin };
-      }).filter(r => !ovPQ || removeAccents(`${r.name} ${r.unit}`).includes(ovPQ))
+      });
+      const prodCats = Array.from(new Set(prodProfitAll.map(r => r.category || 'Khác'))).sort((a, b) => {
+        if (a === 'Khác') return 1;
+        if (b === 'Khác') return -1;
+        return a.localeCompare(b, 'vi');
+      });
+      const ovPCat = state.ovProdCat || 'all';
+      const ovPQ = removeAccents((state.ovProdSearch || '').trim());
+      const ovPMode = state.ovProdMode || 'item'; // 'item' | 'group'
+      const prodProfitRows = prodProfitAll
+        .filter(r => (ovPCat === 'all' || r.category === ovPCat) && (!ovPQ || removeAccents(`${r.name} ${r.unit} ${r.category}`).includes(ovPQ)))
+        .sort((a, b) => b.profit - a.profit);
+      const prodGroupMap = {};
+      prodProfitAll.forEach(r => {
+        const cat = r.category || 'Khác';
+        if (!prodGroupMap[cat]) prodGroupMap[cat] = { category: cat, itemCount: 0, rev: 0, cost: 0 };
+        prodGroupMap[cat].itemCount += 1;
+        prodGroupMap[cat].rev += r.rev;
+        prodGroupMap[cat].cost += r.cost;
+      });
+      const prodGroupRows = Object.values(prodGroupMap).map(g => {
+        const profit = g.rev - g.cost;
+        const margin = g.rev > 0 ? (profit / g.rev) * 100 : 0;
+        return { ...g, profit, margin };
+      }).filter(g => !ovPQ || removeAccents(g.category).includes(ovPQ))
         .sort((a, b) => b.profit - a.profit);
       window._ovProdProfitRows = prodProfitRows;
+      window._ovProdGroupRows = prodGroupRows;
+      window._ovProdMode = ovPMode;
 
       const ovCG = state.ovCustGroup || 'all';
       const ovCQ = removeAccents((state.ovCustSearch || '').trim());
@@ -2776,42 +2811,79 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           <div class="card">
             <div class="card-header" style="flex-wrap:wrap;gap:8px;justify-content:space-between;">
               <div>
-                <span class="card-title">Doanh thu, Lợi nhuận gộp &amp; Tỷ suất theo Hàng hoá (${prodProfitRows.length} mã)</span>
-                <div style="font-size:11px;color:var(--muted);">Xếp theo lãi gộp cao → thấp • Mặc định hiện Top 10</div>
+                <span class="card-title">${ovPMode === 'group' ? `Doanh thu, Lợi nhuận gộp &amp; Tỷ suất theo Nhóm hàng (${prodGroupRows.length} nhóm)` : `Doanh thu, Lợi nhuận gộp &amp; Tỷ suất theo Hàng hoá (${prodProfitRows.length} mã${ovPCat !== 'all' ? ' • ' + ovPCat : ''})`}</span>
+                <div style="font-size:11px;color:var(--muted);">${ovPMode === 'group' ? 'Xếp theo lãi gộp cao → thấp • Bấm vào nhóm để xem chi tiết từng mã' : 'Xếp theo lãi gộp cao → thấp • Mặc định hiện Top 10'}</div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                <input id="ov-prod-search-input" data-no-smart-dl="1" class="input" style="width:190px;height:32px;font-size:12.5px;" value="${state.ovProdSearch || ''}" oninput="state.ovProdSearch=this.value;renderKeepFocus('ov-prod-search-input')" placeholder="Lọc nhanh tên hàng..." autocomplete="off" />
-                ${getTblLimit('ovProd') > 10 ? `<button type="button" class="btn btn-outline btn-sm" onclick="state._tblLim.ovProd=10;renderMain()">Thu gọn (Top 10)</button>` : ''}
+                <div class="seg-group" style="display:inline-flex;background:#f1f5f9;padding:2px;border-radius:8px;border:1px solid #e2e8f0;">
+                  <button type="button" class="btn btn-sm" style="height:28px;padding:0 10px;font-size:11.5px;border:none;${ovPMode==='item'?'background:#ffffff;color:#0f172a;font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,0.08);':'background:transparent;color:#64748b;'}" onclick="state.ovProdMode='item';renderMain()">Theo mặt hàng</button>
+                  <button type="button" class="btn btn-sm" style="height:28px;padding:0 10px;font-size:11.5px;border:none;${ovPMode==='group'?'background:#ffffff;color:#0f172a;font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,0.08);':'background:transparent;color:#64748b;'}" onclick="state.ovProdMode='group';renderMain()">Theo nhóm hàng</button>
+                </div>
+                ${ovPMode === 'item' ? `
+                  <select id="ov-prod-cat-select" class="select" style="width:155px;height:32px;font-size:12.5px;" onchange="state.ovProdCat=this.value;state._tblLim.ovProd=10;renderMain()">
+                    <option value="all" ${ovPCat==='all'?'selected':''}>Tất cả nhóm hàng</option>
+                    ${prodCats.map(cat => `<option value="${cat.replace(/"/g,'&quot;')}" ${ovPCat===cat?'selected':''}>${cat}</option>`).join('')}
+                  </select>
+                ` : ''}
+                <input id="ov-prod-search-input" data-no-smart-dl="1" class="input" style="width:175px;height:32px;font-size:12.5px;" value="${state.ovProdSearch || ''}" oninput="state.ovProdSearch=this.value;renderKeepFocus('ov-prod-search-input')" placeholder="${ovPMode==='group'?'Lọc nhanh nhóm hàng...':'Lọc nhanh tên hàng...'}" autocomplete="off" />
+                ${ovPMode === 'item' && getTblLimit('ovProd') > 10 ? `<button type="button" class="btn btn-outline btn-sm" onclick="state._tblLim.ovProd=10;renderMain()">Thu gọn (Top 10)</button>` : ''}
                 <button type="button" class="btn btn-outline btn-sm" onclick="exportOvProdProfitExcel()">${ico14('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>')}Xuất Excel</button>
               </div>
             </div>
             <div class="table-scroll">
               <table style="font-size:12.5px;">
-                <thead><tr><th class="text-center" style="width:44px;">STT</th><th>Hàng hoá</th><th class="text-right">SL bán</th><th class="text-right">Doanh thu</th><th class="text-right">Giá vốn</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right" style="width:90px;">Tỷ suất</th></tr></thead>
-                <tbody>
-                  ${(() => {
-                    if (prodProfitRows.length === 0) return '<tr><td colspan="7" class="text-center" style="color:var(--muted);padding:18px;">Chưa có dữ liệu bán hàng trong kỳ.</td></tr>';
-                    const opLim = getTblLimit('ovProd');
-                    const sliced = prodProfitRows.slice(0, opLim);
-                    const sumRev = prodProfitRows.reduce((s, r) => s + r.rev, 0);
-                    const sumCost = prodProfitRows.reduce((s, r) => s + r.cost, 0);
-                    const sumProf = sumRev - sumCost;
-                    const sumMargin = sumRev > 0 ? (sumProf / sumRev) * 100 : 0;
-                    const fmtQ = q => new Intl.NumberFormat('vi-VN').format(q);
-                    return sliced.map((r, idx) => {
-                      const mBg = r.margin < 0 ? '#fee2e2;color:#b91c1c' : (r.margin < 5 ? '#fef3c7;color:#b45309' : '#dcfce7;color:#15803d');
-                      return `<tr>
-                        <td class="text-center" style="color:var(--muted);">${idx + 1}</td>
-                        <td><strong>${r.name}</strong></td>
-                        <td class="text-right" style="white-space:nowrap;">${fmtQ(r.qty)} <span style="color:var(--muted);font-size:11px;">${r.unit}</span></td>
-                        <td class="text-right" style="color:var(--blue);font-weight:600;white-space:nowrap;">${fmtVND(r.rev)}</td>
-                        <td class="text-right" style="color:var(--muted);white-space:nowrap;">${fmtVND(r.cost)}</td>
-                        <td class="text-right" style="font-weight:700;white-space:nowrap;color:${r.profit>=0?'var(--emerald)':'var(--rose)'}">${fmtVND(r.profit)}</td>
-                        <td class="text-right"><span class="badge" style="background:${mBg};font-weight:700;">${r.margin.toFixed(1)}%</span></td>
-                      </tr>`;
-                    }).join('') + renderMoreRow('ovProd', sliced.length, prodProfitRows.length, 7) + `<tr style="background:#f8fafc;font-weight:800;border-top:2px solid #cbd5e1;"><td colspan="3">TỔNG CỘNG (${prodProfitRows.length} mặt hàng)</td><td class="text-right" style="color:var(--blue);white-space:nowrap;">${fmtVND(sumRev)}</td><td class="text-right" style="color:var(--muted);white-space:nowrap;">${fmtVND(sumCost)}</td><td class="text-right" style="white-space:nowrap;color:${sumProf>=0?'var(--emerald)':'var(--rose)'}">${fmtVND(sumProf)}</td><td class="text-right" style="color:${sumMargin>=0?'var(--emerald)':'var(--rose)'}">${sumMargin.toFixed(1)}%</td></tr>`;
-                  })()}
-                </tbody>
+                ${ovPMode === 'group' ? `
+                  <thead><tr><th class="text-center" style="width:44px;">STT</th><th>Nhóm hàng hoá</th><th class="text-right">Số mã</th><th class="text-right">Doanh thu</th><th class="text-right">Giá vốn</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right" style="width:90px;">Tỷ suất</th></tr></thead>
+                  <tbody>
+                    ${(() => {
+                      if (prodGroupRows.length === 0) return '<tr><td colspan="7" class="text-center" style="color:var(--muted);padding:18px;">Chưa có dữ liệu nhóm hàng trong kỳ.</td></tr>';
+                      const sumRev = prodGroupRows.reduce((s, r) => s + r.rev, 0);
+                      const sumCost = prodGroupRows.reduce((s, r) => s + r.cost, 0);
+                      const sumProf = sumRev - sumCost;
+                      const sumMargin = sumRev > 0 ? (sumProf / sumRev) * 100 : 0;
+                      const totalItems = prodGroupRows.reduce((s, r) => s + r.itemCount, 0);
+                      return prodGroupRows.map((g, idx) => {
+                        const mBg = g.margin < 0 ? '#fee2e2;color:#b91c1c' : (g.margin < 5 ? '#fef3c7;color:#b45309' : '#dcfce7;color:#15803d');
+                        const safeCat = g.category.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                        return `<tr style="cursor:pointer;" title="Bấm để xem chi tiết nhóm ${g.category}" onclick="state.ovProdMode='item';state.ovProdCat='${safeCat}';state._tblLim.ovProd=10;renderMain()">
+                          <td class="text-center" style="color:var(--muted);">${idx + 1}</td>
+                          <td><strong style="color:#0f172a;">${g.category}</strong> <span style="font-size:11px;color:var(--blue);margin-left:4px;">→ Chi tiết</span></td>
+                          <td class="text-right" style="color:var(--muted);">${g.itemCount} mã</td>
+                          <td class="text-right" style="color:var(--blue);font-weight:600;white-space:nowrap;">${fmtVND(g.rev)}</td>
+                          <td class="text-right" style="color:var(--muted);white-space:nowrap;">${fmtVND(g.cost)}</td>
+                          <td class="text-right" style="font-weight:700;white-space:nowrap;color:${g.profit>=0?'var(--emerald)':'var(--rose)'}">${fmtVND(g.profit)}</td>
+                          <td class="text-right"><span class="badge" style="background:${mBg};font-weight:700;">${g.margin.toFixed(1)}%</span></td>
+                        </tr>`;
+                      }).join('') + `<tr style="background:#f8fafc;font-weight:800;border-top:2px solid #cbd5e1;"><td colspan="2">TỔNG CỘNG (${prodGroupRows.length} nhóm)</td><td class="text-right" style="color:var(--muted);">${totalItems} mã</td><td class="text-right" style="color:var(--blue);white-space:nowrap;">${fmtVND(sumRev)}</td><td class="text-right" style="color:var(--muted);white-space:nowrap;">${fmtVND(sumCost)}</td><td class="text-right" style="white-space:nowrap;color:${sumProf>=0?'var(--emerald)':'var(--rose)'}">${fmtVND(sumProf)}</td><td class="text-right" style="color:${sumMargin>=0?'var(--emerald)':'var(--rose)'}">${sumMargin.toFixed(1)}%</td></tr>`;
+                    })()}
+                  </tbody>
+                ` : `
+                  <thead><tr><th class="text-center" style="width:44px;">STT</th><th>Hàng hoá</th><th class="text-right">SL bán</th><th class="text-right">Doanh thu</th><th class="text-right">Giá vốn</th><th class="text-right">Lợi nhuận gộp</th><th class="text-right" style="width:90px;">Tỷ suất</th></tr></thead>
+                  <tbody>
+                    ${(() => {
+                      if (prodProfitRows.length === 0) return '<tr><td colspan="7" class="text-center" style="color:var(--muted);padding:18px;">Chưa có dữ liệu bán hàng trong kỳ.</td></tr>';
+                      const opLim = getTblLimit('ovProd');
+                      const sliced = prodProfitRows.slice(0, opLim);
+                      const sumRev = prodProfitRows.reduce((s, r) => s + r.rev, 0);
+                      const sumCost = prodProfitRows.reduce((s, r) => s + r.cost, 0);
+                      const sumProf = sumRev - sumCost;
+                      const sumMargin = sumRev > 0 ? (sumProf / sumRev) * 100 : 0;
+                      const fmtQ = q => new Intl.NumberFormat('vi-VN').format(q);
+                      return sliced.map((r, idx) => {
+                        const mBg = r.margin < 0 ? '#fee2e2;color:#b91c1c' : (r.margin < 5 ? '#fef3c7;color:#b45309' : '#dcfce7;color:#15803d');
+                        return `<tr>
+                          <td class="text-center" style="color:var(--muted);">${idx + 1}</td>
+                          <td><strong>${r.name}</strong> <span class="badge" style="background:#f1f5f9;color:#475569;font-size:10px;margin-left:4px;">${r.category}</span></td>
+                          <td class="text-right" style="white-space:nowrap;">${fmtQ(r.qty)} <span style="color:var(--muted);font-size:11px;">${r.unit}</span></td>
+                          <td class="text-right" style="color:var(--blue);font-weight:600;white-space:nowrap;">${fmtVND(r.rev)}</td>
+                          <td class="text-right" style="color:var(--muted);white-space:nowrap;">${fmtVND(r.cost)}</td>
+                          <td class="text-right" style="font-weight:700;white-space:nowrap;color:${r.profit>=0?'var(--emerald)':'var(--rose)'}">${fmtVND(r.profit)}</td>
+                          <td class="text-right"><span class="badge" style="background:${mBg};font-weight:700;">${r.margin.toFixed(1)}%</span></td>
+                        </tr>`;
+                      }).join('') + renderMoreRow('ovProd', sliced.length, prodProfitRows.length, 7) + `<tr style="background:#f8fafc;font-weight:800;border-top:2px solid #cbd5e1;"><td colspan="3">TỔNG CỘNG (${prodProfitRows.length} mặt hàng)</td><td class="text-right" style="color:var(--blue);white-space:nowrap;">${fmtVND(sumRev)}</td><td class="text-right" style="color:var(--muted);white-space:nowrap;">${fmtVND(sumCost)}</td><td class="text-right" style="white-space:nowrap;color:${sumProf>=0?'var(--emerald)':'var(--rose)'}">${fmtVND(sumProf)}</td><td class="text-right" style="color:${sumMargin>=0?'var(--emerald)':'var(--rose)'}">${sumMargin.toFixed(1)}%</td></tr>`;
+                    })()}
+                  </tbody>
+                `}
               </table>
             </div>
           </div>
@@ -2904,10 +2976,23 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
     }
 
     function exportOvProdProfitExcel() {
+      const mode = window._ovProdMode || 'item';
+      if (mode === 'group') {
+        const rows = window._ovProdGroupRows || [];
+        if (!rows.length) return showToast('Chưa có dữ liệu nhóm hàng để xuất!');
+        const csvRows = [['STT', 'Nhóm hàng hoá', 'Số mã', 'Doanh thu', 'Giá vốn', 'Lợi nhuận gộp', 'Tỷ suất (%)']];
+        rows.forEach((g, idx) => csvRows.push([idx + 1, g.category, g.itemCount, Math.round(g.rev), Math.round(g.cost), Math.round(g.profit), g.margin.toFixed(1) + '%']));
+        const csv = '\uFEFF' + csvRows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+        a.download = `LoiNhuan_NhomHang_${new Date().toISOString().slice(0,10)}.csv`;
+        a.click();
+        return showToast('Đã xuất Excel Lợi nhuận theo Nhóm hàng!');
+      }
       const rows = window._ovProdProfitRows || [];
       if (!rows.length) return showToast('Chưa có dữ liệu để xuất!');
-      const csvRows = [['STT', 'Hàng hoá', 'ĐVT', 'SL bán', 'Doanh thu', 'Giá vốn', 'Lợi nhuận gộp', 'Tỷ suất (%)']];
-      rows.forEach((r, idx) => csvRows.push([idx + 1, r.name, r.unit, r.qty, Math.round(r.rev), Math.round(r.cost), Math.round(r.profit), r.margin.toFixed(1) + '%']));
+      const csvRows = [['STT', 'Hàng hoá', 'Nhóm hàng', 'ĐVT', 'SL bán', 'Doanh thu', 'Giá vốn', 'Lợi nhuận gộp', 'Tỷ suất (%)']];
+      rows.forEach((r, idx) => csvRows.push([idx + 1, r.name, r.category || 'Khác', r.unit, r.qty, Math.round(r.rev), Math.round(r.cost), Math.round(r.profit), r.margin.toFixed(1) + '%']));
       const csv = '\uFEFF' + csvRows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
