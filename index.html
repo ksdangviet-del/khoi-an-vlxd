@@ -657,7 +657,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
-    const APP_VERSION = '2026.12.23-2';
+    const APP_VERSION = '2026.12.23-3';
     const STORAGE_KEY = 'khoi_an_vlxd_rbac_v3';
     let _updateBannerShown = false;
     function applyAppUpdateNow(remoteVer) {
@@ -7210,10 +7210,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (!c) return;
       state.editingContractId = null;
       state.ctForm = null;
-      state.contractDraftItems = c.items.map(it => {
-        const p = state.data.products.find(pr => pr.id === it.productId);
-        const marketPrice = (p && p.retail > 0) ? p.retail : it.price;
-        return { productId: it.productId, price: marketPrice, qty: it.qty, deposit: 0 };
+      state.contractDraftItems = (c.items || []).map(it => {
+        const p = (state.data.products || []).find(pr => pr.id === it.productId || pr.name === it.name);
+        const keepPrice = (Number(it.price) || 0) > 0 ? Number(it.price) : ((p && p.retail > 0) ? p.retail : 0);
+        return { productId: it.productId || (p ? p.id : ''), price: keepPrice, qty: it.qty, deposit: 0 };
       });
       renderMain();
       document.getElementById('ct-type').value = 'quote';
@@ -7221,7 +7221,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       document.getElementById('ct-cust-input').value = '';
       document.getElementById('ct-addr').value = '';
       document.getElementById('ct-modal').classList.add('open');
-      showToast(`Đã nhân bản ${c.items.length} sản phẩm (theo giá thị trường hiện tại)!`);
+      showToast(`Đã nhân bản ${(c.items || []).length} sản phẩm (giữ nguyên đơn giá hợp đồng cũ)!`);
     }
 
     function _todayLocalIso() {
@@ -7800,15 +7800,63 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       return (str || '').trim().split(/[\s,.-]+/).filter(Boolean).map(w => w[0].toUpperCase()).join('');
     }
 
+    function findDuplicateCustomers(name, phone, excludeId) {
+      const nName = removeAccents(name || '').replace(/\s+/g, ' ').trim();
+      const nPhone = String(phone || '').replace(/\D/g, '');
+      if (!nName && nPhone.length < 8) return [];
+      return (state.data && state.data.customers ? state.data.customers : []).filter(k => {
+        if (excludeId && k.id === excludeId) return false;
+        const kn = removeAccents(k.name || '').replace(/\s+/g, ' ').trim();
+        const kp = String(k.phone || '').replace(/\D/g, '');
+        const matchName = nName && kn && kn === nName;
+        const matchPhone = nPhone.length >= 8 && kp.length >= 8 && kp === nPhone;
+        return matchName || matchPhone;
+      });
+    }
+
+    function checkCustomerDupLive() {
+      const warnEl = document.getElementById('kh-dup-warn');
+      if (!warnEl) return;
+      const name = (document.getElementById('kh-name') ? document.getElementById('kh-name').value : '').trim();
+      const phone = (document.getElementById('kh-phone') ? document.getElementById('kh-phone').value : '').trim();
+      const dups = findDuplicateCustomers(name, phone, state.editingCustomerId);
+      if (dups.length === 0) {
+        warnEl.style.display = 'none';
+        warnEl.innerHTML = '';
+        return;
+      }
+      const listHtml = dups.slice(0, 3).map(k =>
+        `<div>• <b>${k.code || '—'}</b> — ${k.name}${k.subName ? ` (${k.subName})` : ''}${k.address ? ` • ${k.address}` : ''}${k.phone ? ` • ${k.phone}` : ''} • Năm ${k.year || '—'}</div>`
+      ).join('');
+      warnEl.style.display = 'block';
+      warnEl.innerHTML = `<div style="font-weight:700;margin-bottom:2px;">⚠ Phát hiện ${dups.length} khách hàng cũ trùng Tên hoặc SĐT:</div>${listHtml}<div style="margin-top:2px;font-size:11px;">Nếu là công trình mới của cùng khách, hãy điền thêm <b>Tên phụ / Phân biệt</b> (VD: Nhà mới, Công trình 2) để tránh nhầm lẫn.</div>`;
+    }
+
     function autoGenerateCustomerCode() {
-      const group = document.getElementById('kh-group').value.trim();
-      const name = document.getElementById('kh-name').value.trim();
-      const addr = document.getElementById('kh-addr').value.trim();
+      const group = (document.getElementById('kh-group') ? document.getElementById('kh-group').value : '').trim();
+      const name = (document.getElementById('kh-name') ? document.getElementById('kh-name').value : '').trim();
+      const subName = (document.getElementById('kh-subname') ? document.getElementById('kh-subname').value : '').trim();
+      const addr = (document.getElementById('kh-addr') ? document.getElementById('kh-addr').value : '').trim();
       const gPrefix = getInitials(group) || 'KH';
-      const nameWords = name.split(/\s+/).filter(Boolean).slice(0, 2).join(' ').toUpperCase();
+      const fullNameUpper = name.replace(/\s+/g, ' ').trim().toUpperCase();
       const addrAbbr = addr ? addr.split(/[\s,.-]+/).filter(Boolean).map(w => /^\d+$/.test(w) ? w : w[0].toUpperCase()).join('') : '';
-      let code = `${gPrefix}-${nameWords}${addrAbbr ? ' ' + addrAbbr : ''}`.trim();
-      document.getElementById('kh-code').value = code;
+      let baseCode = `${gPrefix}-${fullNameUpper}${addrAbbr ? ' ' + addrAbbr : ''}`.trim();
+      const existingCodes = new Set((state.data && state.data.customers ? state.data.customers : [])
+        .filter(k => k.id !== state.editingCustomerId)
+        .map(k => (k.code || '').trim().toUpperCase()));
+      let code = baseCode;
+      if (existingCodes.has(code.toUpperCase()) && subName) {
+        const subAbbr = subName.replace(/\s+/g, ' ').trim().toUpperCase();
+        code = `${baseCode} (${subAbbr})`;
+      }
+      if (existingCodes.has(code.toUpperCase())) {
+        let n = 2;
+        while (existingCodes.has(`${code}-${n}`.toUpperCase())) n++;
+        code = `${code}-${n}`;
+      }
+      const codeEl = document.getElementById('kh-code');
+      if (codeEl) codeEl.value = code;
+      checkCustomerDupLive();
     }
 
     function removeAccents(str) {
@@ -8221,9 +8269,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
               <span class="card-title">Thêm / Sửa Khách Hàng & Công Trình</span>
               <button class="btn btn-outline btn-sm" onclick="document.getElementById('add-kh-modal').classList.remove('open')">✕</button>
             </div>
+            <div id="kh-dup-warn" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:#fffbeb;border:1px solid #fcd34d;color:#92400e;font-size:12px;line-height:1.45;"></div>
             <div class="form-2">
-              <div><label class="form-label">Tên khách hàng <span style="color:var(--rose)">*</span></label><input id="kh-name" class="input" oninput="if(!state.editingCustomerId)autoGenerateCustomerCode()" placeholder="VD: Chú Nam Điêm" /></div>
-              <div><label class="form-label">Tên phụ / Phân biệt (tránh trùng)</label><input id="kh-subname" class="input" placeholder="VD: Thầu Khu 6, Nhà 3 tầng..." /></div>
+              <div><label class="form-label">Tên khách hàng <span style="color:var(--rose)">*</span></label><input id="kh-name" class="input" oninput="if(!state.editingCustomerId)autoGenerateCustomerCode();else checkCustomerDupLive()" placeholder="VD: Chú Nam Điêm" /></div>
+              <div><label class="form-label">Tên phụ / Phân biệt (tránh trùng)</label><input id="kh-subname" class="input" oninput="if(!state.editingCustomerId)autoGenerateCustomerCode()" placeholder="VD: Thầu Khu 6, Nhà 3 tầng..." /></div>
               <div>
                 <label class="form-label">Nhóm khách hàng</label>
                 <select id="kh-group" class="select" onchange="if(!state.editingCustomerId)autoGenerateCustomerCode()">
@@ -8231,10 +8280,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                   ${groups.map(g => `<option value="${g}">${g}</option>`).join('')}
                 </select>
               </div>
-              <div><label class="form-label">Số điện thoại</label><input id="kh-phone" class="input" placeholder="VD: 0912 345 678" /></div>
+              <div><label class="form-label">Số điện thoại</label><input id="kh-phone" class="input" oninput="checkCustomerDupLive()" placeholder="VD: 0912 345 678" /></div>
               <div><label class="form-label">Căn cước công dân (CCCD)</label><input id="kh-cccd" class="input" placeholder="VD: 0220..." /></div>
               <div><label class="form-label">Địa chỉ</label><input id="kh-addr" class="input" oninput="if(!state.editingCustomerId)autoGenerateCustomerCode()" placeholder="VD: Khu 2, Hà An" /></div>
-              <div><label class="form-label">Mã KH (tự động cho công trình mới)</label><div style="display:flex;gap:6px;"><input id="kh-code" class="input" placeholder="CN-CHÚ NAM K2HA" style="font-weight:600;flex:1;" /><button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap;" onclick="autoGenerateCustomerCode()" title="Tạo lại mã theo cấu trúc NHÓM-TÊN ĐỊA_CHỈ">Tạo lại mã</button></div></div>
+              <div><label class="form-label">Mã KH (tự động cho công trình mới)</label><div style="display:flex;gap:6px;"><input id="kh-code" class="input" placeholder="CN-LÊ VĂN THANH K2HA" style="font-weight:600;flex:1;" /><button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap;" onclick="autoGenerateCustomerCode()" title="Tạo lại mã theo cấu trúc NHÓM-TÊN ĐỊA_CHỈ">Tạo lại mã</button></div></div>
               <div><label class="form-label">Thông tin công trình</label><input id="kh-proj" class="input" placeholder="VD: Nhà ở 3 tầng..." /></div>
               <div><label class="form-label">Năm</label><input id="kh-year" class="input" value="2026" /></div>
             </div>
@@ -8256,6 +8305,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (grpEl && grpEl.options.length > 1) grpEl.selectedIndex = 1;
       const yrEl = document.getElementById('kh-year');
       if (yrEl) yrEl.value = '2026';
+      checkCustomerDupLive();
     }
 
     function addCustomerGroup() {
@@ -8314,6 +8364,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       document.getElementById('kh-code').value = k.code || k.name || '';
       document.getElementById('kh-proj').value = k.project || '';
       document.getElementById('kh-year').value = k.year || '2026';
+      checkCustomerDupLive();
     }
 
     function addCustomer() {
@@ -8333,6 +8384,17 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       if (!state.data.customers) state.data.customers = [];
       if (state.data.customers.some(k => (k.code || '').trim().toUpperCase() === code.toUpperCase() && k.id !== editId)) {
         return showToast(`Mã "${code}" đã tồn tại! Vui lòng sửa lại mã khác.`);
+      }
+      if (!window._khBypassDupConfirm) {
+        const dups = findDuplicateCustomers(name, phone, editId);
+        if (dups.length > 0) {
+          const preview = dups.slice(0, 3).map(d => `${d.code || '—'} (${d.name}${d.subName ? ' - ' + d.subName : ''}${d.address ? ', ' + d.address : ''})`).join('; ');
+          askConfirmDelete(`Đã có khách hàng cũ trùng Tên hoặc SĐT: ${preview}. Nếu đây là công trình mới của cùng khách, nên điền "Tên phụ / Phân biệt" để tránh nhầm lẫn. Bạn vẫn muốn lưu?`, () => {
+            window._khBypassDupConfirm = true;
+            try { addCustomer(); } finally { window._khBypassDupConfirm = false; }
+          }, 'Cảnh báo trùng khách hàng', 'Vẫn lưu');
+          return;
+        }
       }
       if (editId) {
         const k = state.data.customers.find(x => x.id === editId);
