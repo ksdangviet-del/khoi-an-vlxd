@@ -657,7 +657,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
-    const APP_VERSION = '2026.12.23-1';
+    const APP_VERSION = '2026.12.23-2';
     const STORAGE_KEY = 'khoi_an_vlxd_rbac_v3';
     let _updateBannerShown = false;
     function applyAppUpdateNow(remoteVer) {
@@ -1766,10 +1766,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       state.cbFrom = fromStr; state.cbTo = toStr;
       state.khFrom = fromStr; state.khTo = toStr;
       state.purFrom = fromStr; state.purTo = toStr;
-      if (shouldRender) {
-        state.khYearFilter = y;
-        renderMain();
-      }
+      if (shouldRender) renderMain();
     }
 
     function renderBranchSwitcher() {
@@ -7882,7 +7879,6 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       const q = removeAccents((state.khSearch || '').trim());
       const gFilter = state.khGroupFilter || 'Tất cả';
       const stFilter = state.khStatusFilter || 'active_view';
-      const yrFilter = state.khYearFilter || 'all';
       const khFrom = state.khFrom || '';
       const khTo = state.khTo || '';
 
@@ -7984,7 +7980,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       };
 
       const filtered = computedAll.filter(k => {
-        const hay = removeAccents(`${k.code || ''} ${k.name || ''} ${k.subName || ''} ${k.phone || ''} ${k.address || ''} ${k.project || ''} ${k.group || 'Chưa phân nhóm'}`);
+        const hay = removeAccents(`${k.code || ''} ${k.name || ''} ${k.subName || ''} ${k.phone || ''} ${k.address || ''} ${k.project || ''} ${k.year || ''} ${k.group || 'Chưa phân nhóm'}`);
         const matchSt =
           stFilter === 'all' ? true
           : stFilter === 'active_view' ? (k.status !== 'Hoàn thành' || k.debt > 0)
@@ -7996,10 +7992,9 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           : k.status === stFilter;
         const ageFilter = state.khDebtAgeFilter || 'all';
         const matchAge = ageFilter === 'all' || k.ageBucket === ageFilter;
-        const matchYr = yrFilter === 'all' || String(k.year || '2026') === yrFilter || (k.activeYears && k.activeYears.has(yrFilter));
         const grpVal = (k.group || '').trim();
         const matchGrp = gFilter === 'Tất cả' || (gFilter === '__unassigned__' ? !grpVal : removeAccents(grpVal) === removeAccents(gFilter));
-        return (!q || hay.includes(q)) && matchGrp && matchSt && matchYr && matchAge;
+        return (!q || hay.includes(q)) && matchGrp && matchSt && matchAge;
       });
 
       const grpCnt = {};
@@ -8052,15 +8047,11 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           <div class="card" style="padding:14px 16px;">
             <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
               <div style="display:flex; flex-wrap:wrap; gap:6px; flex:1; min-width:260px; align-items:center;">
-                <input id="kh-search-input" class="input" style="width:190px;max-width:100%;" value="${state.khSearch || ''}" oninput="handleKhSearch(this.value)" placeholder="Tìm tên, nhóm, SĐT..." />
+                <input id="kh-search-input" class="input" style="width:205px;max-width:100%;" value="${state.khSearch || ''}" oninput="handleKhSearch(this.value)" placeholder="Tìm tên, nhóm, SĐT, năm..." />
                 <select class="select" style="width:auto;" onchange="state.khGroupFilter=this.value; renderMain()">
                   <option value="Tất cả">Tất cả nhóm (${list.length})</option>
                   ${groups.map(g => `<option value="${g}" ${gFilter===g?'selected':''}>${g} (${grpCnt[g] || 0})</option>`).join('')}
                   ${unassignedCnt > 0 ? `<option value="__unassigned__" ${gFilter==='__unassigned__'?'selected':''}>Chưa phân nhóm (${unassignedCnt})</option>` : ''}
-                </select>
-                <select class="select" style="width:auto;" onchange="state.khYearFilter=this.value; renderMain()">
-                  <option value="all" ${yrFilter==='all'?'selected':''}>Tất cả năm</option>
-                  ${getAvailableYears().map(y => `<option value="${y}" ${yrFilter===y?'selected':''}>Năm ${y}</option>`).join('')}
                 </select>
                 <div class="mob-date-row" style="display:inline-flex; align-items:center; gap:6px; white-space:nowrap;">
                   <span style="font-size:11px;color:var(--muted);font-weight:600;">Từ:</span><input type="date" class="input" style="width:auto;" value="${khFrom}" onchange="state.khFrom=this.value;renderMain()" />
