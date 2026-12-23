@@ -657,7 +657,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
-    const APP_VERSION = '2026.12.22-3';
+    const APP_VERSION = '2026.12.23-1';
     const STORAGE_KEY = 'khoi_an_vlxd_rbac_v3';
     let _updateBannerShown = false;
     function applyAppUpdateNow(remoteVer) {
@@ -1733,6 +1733,18 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       document.getElementById('login-err').style.display = 'none';
     }
 
+    function getAvailableYears() {
+      const curY = new Date().getFullYear();
+      const yrs = new Set();
+      for (let y = 2025; y <= curY + 1; y++) yrs.add(String(y));
+      const d = state.data || {};
+      (d.customers || []).forEach(k => { if (k.year) yrs.add(String(k.year)); });
+      (d.sales || []).forEach(s => { const y = (s.date || '').slice(0, 4); if (/^\d{4}$/.test(y)) yrs.add(y); });
+      (d.contracts || []).forEach(c => { const y = (c.date || '').slice(0, 4); if (/^\d{4}$/.test(y)) yrs.add(y); });
+      (d.cashbook || []).forEach(c => { const y = (c.date || '').slice(0, 4); if (/^\d{4}$/.test(y)) yrs.add(y); });
+      return Array.from(yrs).sort();
+    }
+
     function applyGlobalTimeFilter(shouldRender = true) {
       const m = state.globalMonth || 'all';
       const y = state.globalYear || 'all';
@@ -1754,7 +1766,10 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       state.cbFrom = fromStr; state.cbTo = toStr;
       state.khFrom = fromStr; state.khTo = toStr;
       state.purFrom = fromStr; state.purTo = toStr;
-      if (shouldRender) renderMain();
+      if (shouldRender) {
+        state.khYearFilter = y;
+        renderMain();
+      }
     }
 
     function renderBranchSwitcher() {
@@ -1766,6 +1781,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       }
       const u = state.currentUser;
       const sw = document.getElementById('branch-switcher');
+      const availYears = getAvailableYears();
       const timeHtml = `
         <div style="display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding-left:8px;border-left:1px solid #cbd5e1;">
           <select class="select" style="width:auto;height:30px;padding:0 8px;font-size:12px;font-weight:600;" onchange="state.globalMonth=this.value;applyGlobalTimeFilter(true)">
@@ -1774,7 +1790,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           </select>
           <select class="select" style="width:auto;height:30px;padding:0 8px;font-size:12px;font-weight:600;" onchange="state.globalYear=this.value;applyGlobalTimeFilter(true)">
             <option value="all" ${state.globalYear==='all'?'selected':''}>Tất cả năm</option>
-            ${[2025,2026,2027].map(y=>`<option value="${y}" ${String(state.globalYear)===String(y)?'selected':''}>${y}</option>`).join('')}
+            ${availYears.map(y=>`<option value="${y}" ${String(state.globalYear)===String(y)?'selected':''}>${y}</option>`).join('')}
           </select>
         </div>
       `;
@@ -7870,12 +7886,26 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       const khFrom = state.khFrom || '';
       const khTo = state.khTo || '';
 
+      const activeYearsByCust = {};
+      const addActiveYear = (kKey, dt) => {
+        const y = (dt || '').slice(0, 4);
+        if (!kKey || !/^\d{4}$/.test(y)) return;
+        if (!activeYearsByCust[kKey]) activeYearsByCust[kKey] = new Set();
+        activeYearsByCust[kKey].add(y);
+      };
       const salesByCust = {};
+      const postToDepUsedByCust = {};
       (state.data.sales || []).forEach(s => {
         if (state.branch !== 'all' && s.branch !== state.branch) return;
         const dt = s.date || '';
-        if (khTo && dt > khTo) return;
         const key = (s.customer || '').trim().toLowerCase();
+        addActiveYear(key, dt);
+        if (khTo && dt > khTo) {
+          if ((Number(s.depositDeducted) || 0) > 0) {
+            postToDepUsedByCust[key] = (postToDepUsedByCust[key] || 0) + (Number(s.depositDeducted) || 0);
+          }
+          return;
+        }
         if (!salesByCust[key]) salesByCust[key] = { revCum: 0, revPeriod: 0, paidCum: 0, lastDate: '' };
         salesByCust[key].revCum += (s.total || 0);
         salesByCust[key].paidCum += (s.paid || 0);
@@ -7890,10 +7920,11 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       (state.data.cashbook || []).forEach(c => {
         if (state.branch !== 'all' && c.branch !== state.branch) return;
         const dt = c.date || '';
-        if (khTo && dt > khTo) return;
         const custNm = (c.customer || '').trim();
         if (!custNm) return;
         const key = custNm.toLowerCase();
+        addActiveYear(key, dt);
+        if (khTo && dt > khTo) return;
         const cnt = (c.content || '').trim();
         const nt = (c.note || '').trim();
         if (c.type === 'in') {
@@ -7908,9 +7939,17 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       (state.data.contracts || []).forEach(c => {
         if (c.type !== 'contract') return;
         const key = (c.customer || '').trim().toLowerCase();
+        const dt = c.date || '';
+        addActiveYear(key, dt);
+        if (khTo && dt && dt > khTo) return;
         if (!ctsByCust[key]) ctsByCust[key] = { tot: 0, used: 0 };
         ctsByCust[key].tot += (c.items || []).reduce((si, it) => si + (it.deposit || 0), 0) + (c.commonDeposit || 0);
         ctsByCust[key].used += (c.items || []).reduce((si, it) => si + (it.depositUsed || 0), 0) + (c.commonDepositUsed || 0);
+      });
+      Object.keys(ctsByCust).forEach(key => {
+        if (postToDepUsedByCust[key]) {
+          ctsByCust[key].used = Math.max(0, ctsByCust[key].used - postToDepUsedByCust[key]);
+        }
       });
 
       const computedAll = list.map(k => {
@@ -7932,7 +7971,8 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
         const lastDt = sd.lastDate || '';
         const ageDays = (debt > 0 && lastDt) ? Math.max(0, Math.floor((Date.now() - new Date(lastDt + 'T00:00:00').getTime()) / 86400000)) : 0;
         const ageBucket = debt <= 0 ? '' : (ageDays > 30 ? 'gt30' : (ageDays > 15 ? '15_30' : '0_15'));
-        return { ...k, status: st, rev, revPeriod, paid, ctDepTotal, ctDepRem, actualDebt, debt, currentDebt, oldDebt, ageDays, ageBucket };
+        const activeYears = activeYearsByCust[key] || (codeKey && activeYearsByCust[codeKey]) || null;
+        return { ...k, status: st, rev, revPeriod, paid, ctDepTotal, ctDepRem, actualDebt, debt, currentDebt, oldDebt, ageDays, ageBucket, activeYears };
       });
 
       const stCounts = {
@@ -7956,7 +7996,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
           : k.status === stFilter;
         const ageFilter = state.khDebtAgeFilter || 'all';
         const matchAge = ageFilter === 'all' || k.ageBucket === ageFilter;
-        const matchYr = yrFilter === 'all' || String(k.year || '2026') === yrFilter;
+        const matchYr = yrFilter === 'all' || String(k.year || '2026') === yrFilter || (k.activeYears && k.activeYears.has(yrFilter));
         const grpVal = (k.group || '').trim();
         const matchGrp = gFilter === 'Tất cả' || (gFilter === '__unassigned__' ? !grpVal : removeAccents(grpVal) === removeAccents(gFilter));
         return (!q || hay.includes(q)) && matchGrp && matchSt && matchYr && matchAge;
@@ -8020,7 +8060,7 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                 </select>
                 <select class="select" style="width:auto;" onchange="state.khYearFilter=this.value; renderMain()">
                   <option value="all" ${yrFilter==='all'?'selected':''}>Tất cả năm</option>
-                  ${Array.from(new Set(['2025', '2026', '2027', ...list.map(k => String(k.year || '2026'))])).sort().map(y => `<option value="${y}" ${yrFilter===y?'selected':''}>Năm ${y}</option>`).join('')}
+                  ${getAvailableYears().map(y => `<option value="${y}" ${yrFilter===y?'selected':''}>Năm ${y}</option>`).join('')}
                 </select>
                 <div class="mob-date-row" style="display:inline-flex; align-items:center; gap:6px; white-space:nowrap;">
                   <span style="font-size:11px;color:var(--muted);font-weight:600;">Từ:</span><input type="date" class="input" style="width:auto;" value="${khFrom}" onchange="state.khFrom=this.value;renderMain()" />
