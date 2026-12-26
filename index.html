@@ -657,7 +657,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
-    const APP_VERSION = '2026.12.23-3';
+    const APP_VERSION = '2026.12.26-1';
     const STORAGE_KEY = 'khoi_an_vlxd_rbac_v3';
     let _updateBannerShown = false;
     function applyAppUpdateNow(remoteVer) {
@@ -4212,20 +4212,30 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
               <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
                 <div style="display:flex; flex-wrap:wrap; gap:8px; flex:1 1 260px; width:100%;">
                   <input id="sale-hist-search-input" class="input" style="flex:1 1 200px; min-width:180px;" value="${state.saleHistSearch || ''}" oninput="state.saleHistSearch=this.value;renderKeepFocus('sale-hist-search-input')" placeholder="Tìm mã đơn, KH, ngày..." />
-                  <select class="select" style="width:auto;" onchange="state.saleCustFilter=this.value;renderMain()">
-                    <option value="">Tất cả khách hàng</option>
-                    ${Array.from(new Set(salesList.map(s => s.customer))).map(cn => `<option value="${cn}" ${state.saleCustFilter===cn?'selected':''}>${cn}</option>`).join('')}
-                  </select>
+                  <div style="position:relative; flex:0 1 235px; min-width:185px;">
+                    <input id="sale-cust-search-input" data-no-smart-dl="1" class="input" style="width:100%; padding-right:${state.saleCustFilter ? '26px' : '10px'}; ${state.saleCustFilter ? 'border-color:#2563eb;background:#eff6ff;font-weight:600;color:#1e40af;' : ''}" value="${(state.saleCustQuery !== undefined ? state.saleCustQuery : (state.saleCustFilter || '')).replace(/"/g,'&quot;')}" oninput="onSaleCustFilterInput(this.value)" onfocus="onSaleCustFilterInput(this.value, true)" onblur="setTimeout(()=>{const d=document.getElementById('sale-cust-dd');if(d)d.style.display='none';},180)" placeholder="Tìm chọn khách chốt đợt..." autocomplete="off" />
+                    ${state.saleCustFilter ? `<button type="button" title="Bỏ lọc khách hàng" onclick="state.saleCustFilter='';state.saleCustQuery='';renderMain()" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:none;color:#64748b;cursor:pointer;font-size:13px;padding:2px 4px;">✕</button>` : ''}
+                    <div id="sale-cust-dd" style="display:none; position:absolute; left:0; right:0; top:38px; z-index:45; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 10px 25px rgba(15,23,42,0.16); max-height:280px; overflow-y:auto;"></div>
+                  </div>
                   <select class="select" style="width:auto;" onchange="state.saleBatchFilter=this.value;renderMain()">
                     <option value="">Tất cả đợt</option>
                     ${sortBatchLabels(new Set(salesList.map(s => s.batch || 'Đợt 1'))).map(b => `<option value="${b}" ${state.saleBatchFilter===b?'selected':''}>${b}</option>`).join('')}
                   </select>
                 </div>
                 ${(() => {
-                  if (!state.saleCustFilter) return '';
-                  const kh = (state.data.customers || []).find(k => k.name === state.saleCustFilter);
-                  const cur = kh ? (kh.currentBatch || 1) : 1;
-                  return `<button class="btn btn-primary btn-sm" onclick="closeCustomerBatch('${state.saleCustFilter.replace(/'/g, "\\'")}')">Chốt Đợt ${cur} → Đợt ${cur + 1}</button>`;
+                  const isOnlyCaMayOrder = (s) => (s.items||[]).length > 0 && (s.items||[]).every(it => { const p = (state.data.products||[]).find(x => x.id === it.productId || x.name === it.name); const cat = (p && p.category ? p.category.toLowerCase() : ''); return cat === 'ca máy' || cat.includes('bê tông') || /máy xúc|máy đục|máy đầm|cấp phép|công nợ|triết khấu|bê tông|bơm\s*(tĩnh|cần)/i.test(it.name || ''); });
+                  const hasExtTruck = (s) => (s.extDriver || 0) > 0 || !!(s.extDriverName || '').trim();
+                  const preDisp = filteredSales.filter(s => (!state.saleCustFilter || s.customer === state.saleCustFilter) && (!state.saleBatchFilter || (s.batch || 'Đợt 1') === state.saleBatchFilter) && (!state.saleMissingPriceOnly || (!s.isReturn && ((s.items||[]).some(it => (it.price||0) <= 0) || (!s.isOpeningDebt && !s.isDiscount && !isOnlyCaMayOrder(s) && !hasExtTruck(s) && !(s.truck||'').trim())))));
+                  let targetCust = state.saleCustFilter || '';
+                  if (!targetCust && (state.saleHistSearch || '').trim()) {
+                    const uniq = Array.from(new Set(preDisp.map(s => s.customer).filter(Boolean)));
+                    if (uniq.length === 1 && uniq[0] !== 'KL' && uniq[0] !== 'Khách lẻ') targetCust = uniq[0];
+                  }
+                  if (!targetCust) return '';
+                  const kh = (state.data.customers || []).find(k => k.name === targetCust);
+                  const cur = getEffectiveCustomerBatch(kh, targetCust);
+                  const safeN = targetCust.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                  return `<button class="btn btn-primary btn-sm" onclick="closeCustomerBatch('${safeN}')">Chốt Đợt ${cur} → Đợt ${cur + 1}${!state.saleCustFilter ? ' (' + targetCust + ')' : ''}</button>`;
                 })()}
                 ${(() => {
                   const isNoTruckNeeded = (s) => s.isReturn || s.isOpeningDebt || s.isDiscount || ((s.items||[]).length > 0 && (s.items||[]).every(it => { const nm = (it.name||'').toLowerCase(); const p = (state.data.products||[]).find(x => x.id === it.productId || x.name === it.name); const cat = (p && p.category ? p.category.toLowerCase() : ''); return cat === 'ca máy' || cat.includes('bê tông') || /máy xúc|máy đục|máy đầm|cấp phép|công nợ|triết khấu|bê tông|bơm\s*(tĩnh|cần)/i.test(nm); }));
@@ -4248,18 +4258,19 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
                       const isOnlyCaMayOrder = (s) => (s.items||[]).length > 0 && (s.items||[]).every(it => { const p = (state.data.products||[]).find(x => x.id === it.productId || x.name === it.name); const cat = (p && p.category ? p.category.toLowerCase() : ''); return cat === 'ca máy' || cat.includes('bê tông') || /máy xúc|máy đục|máy đầm|cấp phép|công nợ|triết khấu|bê tông|bơm\s*(tĩnh|cần)/i.test(it.name || ''); });
                       const hasExtTruck = (s) => (s.extDriver || 0) > 0 || !!(s.extDriverName || '').trim();
                       const displaySales = filteredSales.filter(s => (!state.saleCustFilter || s.customer === state.saleCustFilter) && (!state.saleBatchFilter || (s.batch || 'Đợt 1') === state.saleBatchFilter) && (!state.saleMissingPriceOnly || (!s.isReturn && ((s.items||[]).some(it => (it.price||0) <= 0) || (!s.isOpeningDebt && !s.isDiscount && !isOnlyCaMayOrder(s) && !hasExtTruck(s) && !(s.truck||'').trim())))));
-                      if (displaySales.length === 0) { const kw = (state.saleHistSearch || '').trim().replace(/</g,'&lt;'); return `<tr><td colspan="8">${renderEmptyState(kw ? `Không tìm thấy đơn hàng khớp "${kw}"` : 'Không có đơn hàng khớp bộ lọc', 'Thử xóa bộ lọc hoặc tạo đơn bán hàng mới.', 'Xóa bộ lọc', "state.saleHistSearch='';state.saleCustFilter='';state.saleBatchFilter='';state.saleMissingPriceOnly=false;renderMain()")}</td></tr>`; }
+                      if (displaySales.length === 0) { const kw = (state.saleHistSearch || '').trim().replace(/</g,'&lt;'); return `<tr><td colspan="8">${renderEmptyState(kw ? `Không tìm thấy đơn hàng khớp "${kw}"` : 'Không có đơn hàng khớp bộ lọc', 'Thử xóa bộ lọc hoặc tạo đơn bán hàng mới.', 'Xóa bộ lọc', "state.saleHistSearch='';state.saleCustFilter='';state.saleCustQuery='';state.saleBatchFilter='';state.saleMissingPriceOnly=false;renderMain()")}</td></tr>`; }
                       const posLim = getTblLimit('posHist');
                       const slicedSales = displaySales.slice(0, posLim);
                       return slicedSales.map((s, idx) => {
                       const diff = s.total - s.paid;
                       const hasZeroPrice = (s.items||[]).some(it => (it.price||0) <= 0);
                       const missingTruck = !s.isReturn && !s.isOpeningDebt && !s.isDiscount && !isOnlyCaMayOrder(s) && !hasExtTruck(s) && !(s.truck||'').trim();
+                      const safeCustJs = (s.customer || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                       return `<tr style="cursor:pointer;" tabindex="0" role="button" aria-label="Xem hóa đơn ${s.code}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openInvoiceById('${s.id}');}" onclick="openInvoiceById('${s.id}')">
                         <td style="font-family:monospace;font-weight:600;color:${s.isReturn?'var(--rose)':(s.isDiscount?'#0369a1':(s.isOpeningDebt?'#7e22ce':'var(--blue)'))};">${s.code}${s.isReturn?' <span style="font-size:10px;background:#fee2e2;color:#b91c1c;padding:1px 5px;border-radius:4px;">Trả về kho</span>':''}${s.isDiscount?' <span style="font-size:10px;background:#e0f2fe;color:#0369a1;padding:1px 5px;border-radius:4px;">Chiết khấu</span>':''}${s.isOpeningDebt?' <span style="font-size:10px;background:#f3e8ff;color:#7e22ce;padding:1px 5px;border-radius:4px;">Công nợ cũ</span>':''}${hasZeroPrice?' <span style="font-size:10px;background:#fef3c7;color:#b45309;padding:1px 5px;border-radius:4px;font-weight:700;">Chưa có giá</span>':''}${missingTruck?' <span style="font-size:10px;background:#e0f2fe;color:#0369a1;padding:1px 5px;border-radius:4px;font-weight:700;">Thiếu xe</span>':''}</td>
                         <td style="white-space:nowrap;">${fmtDateVN(s.date)}</td>
                         <td><span class="badge badge-hq">${s.batch || 'Đợt 1'}</span></td>
-                        <td><strong>${s.customer}</strong>${s.address ? `<div style="font-size:11px;color:var(--muted)">${s.address}</div>` : ''}<div style="font-size:11px;color:#334155;margin-top:2px;">${(s.items||[]).map(i=>`${i.name} (<b>${i.qty}</b> × ${fmtVND(i.price)})`).join(', ')}</div></td>
+                        <td><strong style="cursor:pointer;text-decoration:underline dotted #94a3b8;text-underline-offset:2px;" title="Bấm để lọc khách này &amp; Chốt đợt" onclick="event.stopPropagation();selectSaleCustFilter('${safeCustJs}')">${s.customer}</strong>${s.address ? `<div style="font-size:11px;color:var(--muted)">${s.address}</div>` : ''}<div style="font-size:11px;color:#334155;margin-top:2px;">${(s.items||[]).map(i=>`${i.name} (<b>${i.qty}</b> × ${fmtVND(i.price)})`).join(', ')}</div></td>
                         <td class="text-right" style="font-weight:600;color:var(--blue)">${fmtVND(s.total)}</td>
                         <td class="text-right" style="color:var(--emerald)">${fmtVND(s.paid)}</td>
                         <td class="text-right" style="font-weight:700;color:${diff>0?'var(--rose)':'var(--emerald)'}">${diff >= 0 ? fmtVND(diff) : 'Dư +' + fmtVND(Math.abs(diff))}</td>
@@ -4575,10 +4586,82 @@ GRANT EXECUTE ON FUNCTION public.get_customer_portal_data() TO authenticated;`;
       showToast('Đã xuất Excel đối chiếu!');
     }
 
+    function getEffectiveCustomerBatch(kh, custName) {
+      if (kh && kh.currentBatch && Number(kh.currentBatch) > 0) return Number(kh.currentBatch);
+      const cLow = (custName || '').trim().toLowerCase();
+      let maxB = 1;
+      (state.data.sales || []).forEach(s => {
+        if ((s.customer || '').trim().toLowerCase() !== cLow) return;
+        const m = String(s.batch || 'Đợt 1').match(/\d+/);
+        if (m) maxB = Math.max(maxB, parseInt(m[0], 10) || 1);
+      });
+      return maxB;
+    }
+
+    function selectSaleCustFilter(custName) {
+      state.saleCustFilter = custName || '';
+      state.saleCustQuery = custName || '';
+      const dd = document.getElementById('sale-cust-dd');
+      if (dd) dd.style.display = 'none';
+      renderMain();
+    }
+
+    function onSaleCustFilterInput(val, isFocus) {
+      state.saleCustQuery = val;
+      if (!val.trim() && state.saleCustFilter) {
+        state.saleCustFilter = '';
+        renderKeepFocus('sale-cust-search-input');
+        return;
+      }
+      const dd = document.getElementById('sale-cust-dd');
+      if (!dd) return;
+      const q = removeAccents(val.trim());
+      const br = state.branch || 'all';
+      const salesList = (state.data.sales || []).filter(s => br === 'all' || s.branch === br);
+      const custCounts = {};
+      salesList.forEach(s => {
+        const cn = (s.customer || '').trim();
+        if (!cn) return;
+        custCounts[cn] = (custCounts[cn] || 0) + 1;
+      });
+      const khByName = new Map();
+      (state.data.customers || []).forEach(k => {
+        if (k.name) khByName.set(k.name.trim().toLowerCase(), k);
+      });
+      const items = Object.entries(custCounts)
+        .filter(([cn]) => !q || removeAccents(cn).includes(q))
+        .sort((a, b) => {
+          const aKL = (a[0] === 'KL' || a[0] === 'Khách lẻ') ? 1 : 0;
+          const bKL = (b[0] === 'KL' || b[0] === 'Khách lẻ') ? 1 : 0;
+          if (aKL !== bKL) return aKL - bKL;
+          return b[1] - a[1];
+        })
+        .slice(0, 20);
+      if (items.length === 0) {
+        dd.innerHTML = `<div style="padding:10px 12px;font-size:12px;color:#64748b;">Không tìm thấy khách hàng "${val.replace(/</g,'&lt;')}"</div>`;
+      } else {
+        dd.innerHTML = `<div style="padding:6px 10px;font-size:11px;color:#64748b;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center;"><span>Chọn khách hàng (${items.length})</span>${state.saleCustFilter ? `<button type="button" onmousedown="event.preventDefault();selectSaleCustFilter('')" style="border:none;background:none;color:#2563eb;cursor:pointer;font-size:11px;font-weight:600;">Xem tất cả</button>` : ''}</div>` +
+          items.map(([cn, cnt]) => {
+            const kh = khByName.get(cn.toLowerCase());
+            const curB = getEffectiveCustomerBatch(kh, cn);
+            const safeN = cn.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const isSel = state.saleCustFilter === cn;
+            return `<div onmousedown="event.preventDefault();selectSaleCustFilter('${safeN}')" style="padding:8px 10px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #f8fafc;${isSel ? 'background:#eff6ff;' : ''}">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:12.5px;font-weight:600;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${cn}</div>
+                <div style="font-size:11px;color:#64748b;">${cnt} đơn hàng</div>
+              </div>
+              <span class="badge badge-hq" style="font-size:10.5px;white-space:nowrap;">Đợt ${curB}</span>
+            </div>`;
+          }).join('');
+      }
+      dd.style.display = 'block';
+    }
+
     function closeCustomerBatch(custName) {
       const kh = (state.data.customers || []).find(k => k.name === custName);
       if (!kh) return showToast('Khách hàng này chưa có trong Danh sách Khách hàng chính thức.');
-      const cur = kh.currentBatch || 1;
+      const cur = getEffectiveCustomerBatch(kh, custName);
       const curLabel = 'Đợt ' + cur;
       const hasOrders = (state.data.sales || []).some(s => s.customer === custName && (s.batch || 'Đợt 1') === curLabel);
       if (!hasOrders) {
